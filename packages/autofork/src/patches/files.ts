@@ -15,7 +15,7 @@ export const unbuilt = (dir: string, id: string) => {
 export const requireIntent = (root: string, id: string) => {
   if (readText(patchDoc(root, id)).trim() === "") {
     throw new AutoforkError(
-      `${DIR}/${id}/PATCH.md is empty: say what the patch does and why. It's what the agent rebuilds it from.`,
+      `${DIR}/${id}/PATCH.md is empty: write the intent (what you want and why). It's what the agent rebuilds it from.`,
     );
   }
 };

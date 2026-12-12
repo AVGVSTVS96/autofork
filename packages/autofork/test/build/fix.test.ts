@@ -182,9 +182,9 @@ test("a patch that no longer applies keeps what git could apply, and the agent g
   expect(log).toContain("healed edit");
   const prompt = file(home, "prompt-edit.txt");
   expect(prompt).toContain(
-    "What's left: the conflict markers in one.txt; the hunks that didn't fit, in four.txt.rej; the changes to three.txt, which didn't apply at all.",
+    "Git applied what still fit from the old patch, leaving the conflict markers in one.txt; the hunks that didn't fit, in four.txt.rej; the changes to three.txt, which didn't apply at all.",
   );
-  expect(prompt).toMatch(/git diff \w+ \w+ -- one\.txt four\.txt three\.txt$/m);
+  expect(prompt).toMatch(/Upstream's changes: git diff --stat \w+ \w+$/m);
   expect(prompt).not.toContain("two.txt");
   expect(file(mine, "one.txt")).toBe("1\nTWO\n3\n");
   expect(file(mine, "two.txt")).toBe("a\nB\nc\n");
@@ -239,11 +239,13 @@ test("setup installs before the agent and verify run, and generated files are re
   expect(log).toContain("healed dep-b");
   const prompt = file(home, "prompt-dep-b.txt");
   expect(prompt).toContain(`Dependencies are installed: \`${setup}\` ran here`);
-  expect(prompt).toContain("What's left: the conflict markers in package.json.");
+  expect(prompt).toContain(
+    "Git applied what still fit from the old patch, leaving the conflict markers in package.json.",
+  );
   expect(prompt).toContain(
     "The sync keeps your source change and puts .autofork/ and .github/workflows/ back after you, except what this asks you to write there. Remove anything your checks generated that git would pick up, but leave lock.txt, which the sync rebuilds.",
   );
-  expect(prompt).toContain(" -- package.json\n");
+  expect(prompt).toMatch(/Upstream's changes: git diff --stat \w+ \w+\n/);
   expect(file(mine, "lock.txt")).toBe(
     'locked {\nlocked   "a": "1",\nlocked   "b": "1",\nlocked   "c": "1"\nlocked }\n',
   );
@@ -258,7 +260,7 @@ test("setup installs before the agent and verify run, and generated files are re
   expect(file(mine, "lock.txt")).toContain('locked   "b": "1",');
 });
 
-test("a patch fixed for verify keeps a later patch upstream merged as is paused", () => {
+test("a patch fixed for verify keeps a later patch upstream merged as is removed", () => {
   const origin = path.join(home, "merged-later");
   const mine = path.join(home, "merged-later-fork");
   mkdirSync(origin);
@@ -306,12 +308,12 @@ test("a patch fixed for verify keeps a later patch upstream merged as is paused"
   );
   const { ok, log } = autofork(mine, "sync");
   expect(ok).toBe(true);
-  expect(log).toContain("healed a-loud\nupstream has b-notes: the same change, line for line");
+  expect(log).toContain("healed a-loud\nremoved b-notes: the same change, line for line");
   expect(file(home, "agent-runs.log")).toBe("fix\n");
   expect(file(home, "prompt-fix.txt")).toContain(
     "named by its id: a-loud, b-notes. Upstream already has b-notes: leave its commit empty.",
   );
-  expect(sh(mine, "ls .autofork/b-notes")).toBe("PATCH.md\nUPSTREAM.md");
+  expect(existsSync(path.join(mine, ".autofork/b-notes"))).toBe(false);
 });
 
 test("verify that fails on a rebuilt patch under one that applied cleanly fails the sync instead of paying for a fix", () => {
@@ -368,7 +370,7 @@ test("verify that fails on a rebuilt patch under one that applied cleanly fails 
   expect(file(home, "agent-runs.log")).toBe("a-wave\n");
 });
 
-test("a patch that still applies but fails verify because upstream now does it is paused by the fix", () => {
+test("a patch that still applies but fails verify because upstream now does it is removed by the fix", () => {
   const origin = path.join(home, "duplicated");
   const mine = path.join(home, "duplicated-fork");
   mkdirSync(origin);
@@ -399,7 +401,7 @@ test("a patch that still applies but fails verify because upstream now does it i
     {
       fix: [
         "git reset -q --hard $(git log -1 --format=%H --grep='^upstream ')",
-        "echo 'name.js exports loud()' > .autofork/a-loud/UPSTREAM.md",
+        "rm -rf .autofork/a-loud",
         "git add -A && git commit -qm a-loud",
       ].join(" && "),
     },
@@ -407,10 +409,10 @@ test("a patch that still applies but fails verify because upstream now does it i
   );
   const { ok, log } = autofork(mine, "sync");
   expect(ok).toBe(true);
-  expect(log).toContain("upstream has a-loud: name.js exports loud()");
+  expect(log).toContain("removed a-loud: upstream already matches its intent");
   expect(file(home, "agent-runs.log")).toBe("fix\n");
   expect(existsSync(path.join(mine, "loud.js"))).toBe(false);
-  expect(sh(mine, "ls .autofork/a-loud")).toBe("PATCH.md\nUPSTREAM.md");
+  expect(existsSync(path.join(mine, ".autofork/a-loud"))).toBe(false);
 });
 
 test("verify sees the generated files setup rebuilt for the patches under it", () => {

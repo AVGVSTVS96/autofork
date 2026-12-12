@@ -118,7 +118,7 @@ test("patches that still apply but fail verify are fixed in their own commits by
   );
   expect(file(home, "prompt-fix.txt")).toContain("does not provide an export named 'name'");
   expect(file(home, "prompt-fix.txt")).toContain(
-    "Patches after these aren't applied yet: c-wave. Each goes on top, so leave what its PATCH.md asks for to it.",
+    "Patches after these aren't applied yet: c-wave. Each goes on top of yours, so leave its intent to it.",
   );
   expect(file(home, "prompt-fix.txt")).toContain(
     "The sync keeps your commits and puts .autofork/ and .github/workflows/ back after you, except what this asks you to write there.",
@@ -143,7 +143,7 @@ test("verify that fails on upstream itself fails the sync without the agent", ()
   expect(file(home, "agent-runs.log")).toBe("");
 });
 
-test("each new patch keeps the note its agent added to PATCH.md, when a later patch is built in the same sync", () => {
+test("each new patch's PATCH.md stays as written when its agent edits it, and a later patch is built in the same sync", () => {
   write(checked, "name.js", 'export const who = () => "world";\n');
   sh(checked, "git commit -qam 'fix upstream'");
 
@@ -161,12 +161,8 @@ test("each new patch keeps the note its agent added to PATCH.md, when a later pa
   expect(ok).toBe(true);
   expect(log).toContain("built d-bang\nbuilt e-tilde");
   expect(file(checkedFork, "notes.txt")).toBe("mine\n!\n~\n");
-  expect(file(checkedFork, ".autofork/d-bang/PATCH.md")).toBe(
-    "notes.txt ends with a bang.\n\nA line of its own.\n",
-  );
-  expect(file(checkedFork, ".autofork/e-tilde/PATCH.md")).toBe(
-    "notes.txt ends with a tilde.\n\nAfter the bang.\n",
-  );
+  expect(file(checkedFork, ".autofork/d-bang/PATCH.md")).toBe("notes.txt ends with a bang.\n");
+  expect(file(checkedFork, ".autofork/e-tilde/PATCH.md")).toBe("notes.txt ends with a tilde.\n");
 });
 
 test("patches that fail verify are fixed before the agent rebuilds a later one that no longer applies", () => {

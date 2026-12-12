@@ -1386,13 +1386,9 @@ button:disabled {
 .item.bad > i {
   background: var(--del);
 }
-.item.wait > i,
-.item.paused > i {
+.item.wait > i {
   background: none;
   border: 2px solid var(--trunk);
-}
-.item.paused > i {
-  border-color: var(--ink-3);
 }
 .item .end {
   font: 12px var(--mono);
@@ -1401,8 +1397,7 @@ button:disabled {
 .item.now .end {
   color: var(--you);
 }
-.item.wait .body,
-.item.paused .body {
+.item.wait .body {
   color: var(--ink-3);
 }
 .item.bad .body {

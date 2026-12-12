@@ -59,6 +59,19 @@ export const openLedger = (file: string) => {
   ledger = { file, month, rebuilds: rows.filter((row) => isTallied(row)) };
 };
 
+const current = () => {
+  if (ledger.month !== thisMonth()) {
+    openLedger(ledger.file);
+  }
+
+  return ledger;
+};
+
+export const rebuildsOf = (patch: string) =>
+  current().rebuilds.filter((row) =>
+    has(row, "patch", (value: unknown): value is string => value === patch),
+  ).length;
+
 export const saveLedger = () => {
   const { file, ...kept } = ledger;
 
@@ -115,15 +128,12 @@ const nextMonth = () => {
 };
 
 export const shortfall = async (limits: Limits, count = 1): Promise<Shortfall | undefined> => {
-  if (ledger.month !== thisMonth()) {
-    openLedger(ledger.file);
-  }
-
+  const { rebuilds: rows } = current();
   const remote = await siteTotals();
-  const rebuilds = Math.max(ledger.rebuilds.length, remote.rebuilds);
+  const rebuilds = Math.max(rows.length, remote.rebuilds);
 
   const spent = Math.max(
-    ledger.rebuilds.reduce((sum, row) => sum + row.cost, 0),
+    rows.reduce((sum, row) => sum + row.cost, 0),
     remote.spent,
   );
 

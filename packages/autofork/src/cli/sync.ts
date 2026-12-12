@@ -81,7 +81,7 @@ const rebuild = async (sync: Sync): Promise<Built | undefined> => {
 const syncMessage = ({ config, source, behind, range }: Sync, { result, updated }: Built) => {
   const lines = [
     ...[...result.healed].map(([id, done]) => `${done} ${id}`),
-    ...[...result.upstreamHas].map(([id, reason]) => `upstream has ${id}: ${reason}`),
+    ...[...result.upstreamHas].map(([id, reason]) => `removed ${id}: ${reason}`),
     ...(updated === undefined
       ? behind.map((file) => `upstream changed ${file} in ${range}`)
       : updated.map((file) => `brought upstream's changes to ${file} in ${range}`)),

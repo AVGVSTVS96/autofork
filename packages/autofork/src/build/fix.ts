@@ -4,10 +4,9 @@ import path from "node:path";
 import { runAgent } from "../agent/run.ts";
 import type { Fork } from "../config/types.ts";
 import { AutoforkError } from "../failure.ts";
-import { upstreamDoc } from "../layout.ts";
+import { patchDoc } from "../layout.ts";
 import { patchId } from "../patches/id.ts";
 import { say } from "../platform/action.ts";
-import { readText } from "../platform/files.ts";
 import { bot, git, gitWith, reset, short } from "../platform/git.ts";
 import { run } from "../platform/process.ts";
 import { failureAt, prepared } from "./checks.ts";
@@ -29,20 +28,18 @@ const justRebuiltFails = (config: Fork, build: Build, ids: string[], alone: bool
   );
 };
 
-const pauseWhatUpstreamHas = (build: Build, ids: string[]) => {
-  const pausing = new Set<string>();
+const removeWhatUpstreamHas = (build: Build, ids: string[]) => {
+  const removing = new Set<string>();
 
   for (const id of ids) {
-    const reason = readText(upstreamDoc(build.dir, id)).trim();
-
-    if (reason && !build.upstreamHas.has(id)) {
-      build.upstreamHas.set(id, reason);
+    if (!existsSync(patchDoc(build.dir, id)) && !build.upstreamHas.has(id)) {
+      build.upstreamHas.set(id, "upstream already matches its intent");
       build.healed.delete(id);
-      pausing.add(id);
+      removing.add(id);
     }
   }
 
-  return pausing;
+  return removing;
 };
 
 const requireOneCommitPerPatch = (build: Build, ids: string[], check: string) => {
@@ -66,7 +63,7 @@ const requireOneCommitPerPatch = (build: Build, ids: string[], check: string) =>
   }
 };
 
-const readBackPatches = (config: Fork, build: Build, ids: string[], pausing: Set<string>) => {
+const readBackPatches = (config: Fork, build: Build, ids: string[], removing: Set<string>) => {
   const was = stepPairs(build.steps);
   const base = build.steps[0];
 
@@ -82,8 +79,8 @@ const readBackPatches = (config: Fork, build: Build, ids: string[], pausing: Set
     if (build.upstreamHas.has(id)) {
       if (nowId) {
         throw new AutoforkError(
-          pausing.has(id)
-            ? `the agent wrote UPSTREAM.md for ${id} but left its change in, so nothing was pushed`
+          removing.has(id)
+            ? `the agent removed ${id} but left its change in, so nothing was pushed`
             : `the agent's fix changed ${id}, which upstream already has, so nothing was pushed`,
         );
       }
@@ -140,7 +137,7 @@ export const fix = async (
   if (!(await runAgent(config, build.dir, `${failed.check} fix`, prompt, bot))) {
     throw new AutoforkError(`the agent failed while fixing ${failed.check}`);
   }
-  const pausing = pauseWhatUpstreamHas(build, ids);
+  const removing = removeWhatUpstreamHas(build, ids);
 
   requireOneCommitPerPatch(build, ids, failed.check);
   git(build.dir, "reset", "--quiet");
@@ -158,7 +155,7 @@ export const fix = async (
       "--no-edit",
     );
   }
-  readBackPatches(config, build, ids, pausing);
+  readBackPatches(config, build, ids, removing);
   build.ready = undefined;
   const still = failureAt(config, build, lastStep(build));
 

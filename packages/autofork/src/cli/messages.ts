@@ -34,6 +34,6 @@ Options for fork and init:
   --every <5m|15m|1h|1d>        how often GitHub's timer checks upstream.
                                 Default: 15m, or 1h when the repo is private
 
-A patch is .autofork/<id>/PATCH.md, saying what the change does and why, next
+A patch is .autofork/<id>/PATCH.md, saying the intent — what you want and why — next
 to <id>.patch, the diff. https://github.com/AVGVSTVS96/autofork
 `;

@@ -37,7 +37,6 @@ var skipGenerated = ({ generated }) => (generated ?? []).map((file) => `--exclud
 var configFile = (dir) => path.join(dir, DIR, "config.json");
 var patchFile = (dir, id) => path.join(dir, DIR, id, `${id}.patch`);
 var patchDoc = (dir, id) => path.join(dir, DIR, id, "PATCH.md");
-var upstreamDoc = (dir, id) => path.join(dir, DIR, id, "UPSTREAM.md");
 
 // src/platform/action.ts
 import { randomUUID } from "node:crypto";
@@ -208,12 +207,12 @@ Options for fork and init:
   --every <5m|15m|1h|1d>        how often GitHub's timer checks upstream.
                                 Default: 15m, or 1h when the repo is private
 
-A patch is .autofork/<id>/PATCH.md, saying what the change does and why, next
+A patch is .autofork/<id>/PATCH.md, saying the intent — what you want and why — next
 to <id>.patch, the diff. https://github.com/AVGVSTVS96/autofork
 `;
 
 // src/cli/setup.ts
-import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync6, rmSync as rmSync5, writeFileSync as writeFileSync7 } from "node:fs";
+import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync6, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
 import path12 from "node:path";
 
 // ../contract/src/schedule.ts
@@ -434,6 +433,13 @@ var openLedger = (file) => {
   const rows = has(saved, "month", (value) => value === month) && has(saved, "rebuilds", isRows) ? saved.rebuilds : [];
   ledger = { file, month, rebuilds: rows.filter((row) => isTallied(row)) };
 };
+var current = () => {
+  if (ledger.month !== thisMonth()) {
+    openLedger(ledger.file);
+  }
+  return ledger;
+};
+var rebuildsOf = (patch) => current().rebuilds.filter((row) => has(row, "patch", (value) => value === patch)).length;
 var saveLedger = () => {
   const { file, ...kept } = ledger;
   if (file === "") {
@@ -476,12 +482,10 @@ var nextMonth = () => {
   return next.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
 };
 var shortfall = async (limits, count = 1) => {
-  if (ledger.month !== thisMonth()) {
-    openLedger(ledger.file);
-  }
+  const { rebuilds: rows } = current();
   const remote = await siteTotals();
-  const rebuilds = Math.max(ledger.rebuilds.length, remote.rebuilds);
-  const spent = Math.max(ledger.rebuilds.reduce((sum, row) => sum + row.cost, 0), remote.spent);
+  const rebuilds = Math.max(rows.length, remote.rebuilds);
+  const spent = Math.max(rows.reduce((sum, row) => sum + row.cost, 0), remote.spent);
   const cost = count * limits.rebuild;
   if (rebuilds + count <= limits.rebuilds && spent + cost <= limits.month) {
     return;
@@ -548,8 +552,8 @@ var unfinished = ({ conflicted, rejected, missed, gone }, to, from) => {
     missed.length > 0 ? `the changes to ${missed.join(", ")}, which didn't apply at all` : "",
     gone.length > 0 ? `the deletion of ${gone.join(", ")}, which upstream deleted too` : ""
   ].filter(Boolean);
-  const changes = from !== undefined && from !== to ? ` To see what upstream changed under them: git diff ${from} ${to} -- ${files.join(" ")}` : "";
-  return ` Git applied the rest of it. What's left: ${left.join("; ")}.${changes}`;
+  const changes = from !== undefined && from !== to ? ` Upstream's changes: git diff --stat ${from} ${to}` : "";
+  return ` Git applied what still fit from the old patch, leaving ${left.join("; ")}.${changes}`;
 };
 
 // src/patches/files.ts
@@ -561,12 +565,12 @@ var unbuilt = (dir, id) => {
 };
 var requireIntent = (root, id) => {
   if (readText(patchDoc(root, id)).trim() === "") {
-    throw new AutoforkError(`${DIR}/${id}/PATCH.md is empty: say what the patch does and why. It's what the agent rebuilds it from.`);
+    throw new AutoforkError(`${DIR}/${id}/PATCH.md is empty: write the intent (what you want and why). It's what the agent rebuilds it from.`);
   }
 };
 
 // src/build/heal.ts
-import { existsSync as existsSync5, readFileSync as readFileSync4, rmSync as rmSync4, writeFileSync as writeFileSync4 } from "node:fs";
+import { existsSync as existsSync5, readFileSync as readFileSync4, rmSync as rmSync4 } from "node:fs";
 import path8 from "node:path";
 
 // src/agent/run.ts
@@ -930,37 +934,31 @@ var failureAt = (config, build, step) => {
 // src/build/prompts.ts
 var SYNCING = (upstream) => `You are keeping a patched fork of ${upstream} in sync. The fork is upstream plus a stack of patches, each one described in ${DIR}/<id>/PATCH.md.`;
 var pickChecks = ({ setup }, source) => `This fork has no check yet. From upstream's CI (\`git show ${source}:.github/workflows\`), write ${DIR}/config.json's ${setup === undefined ? `"setup", which installs dependencies, and "verify", which checks a build, each one \`sh -c\` command. A sync runs them on a fresh machine and puts the checkout back as git has it after \`setup\`, so \`setup\` installs all \`verify\` needs, outside the checkout or where git ignores it. Both have to pass on upstream alone too, or the sync drops them.` : `"verify", which checks a build, as one \`sh -c\` command. A sync runs it on a fresh machine after \`${setup}\`, so it can use only what that installs. It has to pass on upstream alone too, or the sync drops it.`}`;
-var runChecks = ({ setup, verify }, after) => `Run upstream's own checks for the code you touched, and ${verify === undefined ? "your `verify`" : `\`${verify}\``}, which the sync has to pass.${setup === undefined ? "" : ` Dependencies are installed: \`${setup}\` ran here, so run it again if you change them.`} Fix what your change breaks.${after.length > 0 ? ` Patches after this one aren't applied yet: ${after.join(", ")}. Each goes on top of yours, so leave what its PATCH.md asks for to it.` : ""}`;
-var healPrompt = (config, build, id, broken) => {
+var runChecks = ({ setup, verify }, after) => `Run upstream's own checks for the code you touched, and ${verify === undefined ? "your `verify`" : `\`${verify}\``}, which the sync has to pass.${setup === undefined ? "" : ` Dependencies are installed: \`${setup}\` ran here, so run it again if you change them.`} Fix what your change breaks.${after.length > 0 ? ` Patches after this one aren't applied yet: ${after.join(", ")}. Each goes on top of yours, so leave its intent to it.` : ""}`;
+var healPrompt = (config, build, id, broken, rebuilt) => {
   const index = config.patches.indexOf(id);
   const before = config.patches.slice(0, index);
   const after = config.patches.slice(index + 1).filter((later) => !build.upstreamHas.has(later));
   const fresh = unbuilt(build.dir, id);
   const generated = config.generated ?? [];
   const steps = [
-    `Read ${DIR}/${id}/PATCH.md. It says what the patch does and why, and that's the contract.`,
-    ...fresh ? [] : [
-      `${DIR}/${id}/${id}.patch is how it was done before. Use it as a guide, not as text to force in.`
-    ],
-    "Build it on what upstream has now, the smallest change that fully does what PATCH.md says: where upstream has its own version of what the patch touches, change that rather than bringing the old one back. Follow upstream's code and conventions, and leave everything else alone.",
+    `Read ${DIR}/${id}/PATCH.md. Its intent is the contract.`,
+    `Check upstream as it is now. If upstream already matches that intent — built in, or via a setting — delete ${DIR}/${id}/ and stop: the sync removes the patch.`,
+    `Otherwise, make the smallest change on current upstream that matches the intent, in upstream's style${fresh ? "" : ` (${DIR}/${id}/${id}.patch is how it was built before; discard what git already applied from it if upstream has a better place or a native version to build on)`}. Leave everything else alone.`,
     ...config.verify === undefined ? [pickChecks(config, build.source)] : [],
-    runChecks(config, after),
-    ...fresh ? [
-      `Add a short paragraph to the end of ${DIR}/${id}/PATCH.md on why it's built the way it is, for whoever rebuilds it after upstream moves. Keep what's there as it is.`
-    ] : []
+    runChecks(config, after)
   ];
   return `${SYNCING(config.upstream)}
 
-This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}
+This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}${rebuilt > 0 ? ` This patch has already been rebuilt ${rebuilt} time${rebuilt === 1 ? "" : "s"} this month.` : ""}
 
 ${steps.map((step, number) => `${number + 1}. ${step}`).join(`
 `)}
 
-The sync keeps your source change and puts ${DIR}/ and ${WORKFLOWS}/ back after you, except what this asks you to write there. Remove anything your checks generated that git would pick up${generated.length > 0 ? `, but leave ${generated.join(", ")}, which the sync rebuilds` : ""}.
-If upstream already does what PATCH.md asks, or something close enough that building it would duplicate upstream's own version, write one line saying what upstream does to ${DIR}/${id}/UPSTREAM.md, and the sync leaves the patch out.`;
+The sync keeps your source change and puts ${DIR}/ and ${WORKFLOWS}/ back after you, except what this asks you to write there. Remove anything your checks generated that git would pick up${generated.length > 0 ? `, but leave ${generated.join(", ")}, which the sync rebuilds` : ""}.`;
 };
 var fixPrompt = (config, build, ids, failed, from) => {
-  const paused = ids.filter((id) => build.upstreamHas.has(id));
+  const removed = ids.filter((id) => build.upstreamHas.has(id));
   const later = config.patches.slice(ids.length);
   const generated = config.generated ?? [];
   const changes = from === build.source ? "" : `
@@ -969,16 +967,16 @@ To see what upstream changed: git diff --stat ${from} ${build.source}`;
   const base = build.steps[0];
   return `${SYNCING(config.upstream)}
 
-This checkout is upstream at ${build.source} with the patches on top, one commit each, named by its id: ${ids.join(", ")}.${paused.length > 0 ? ` Upstream already has ${paused.join(", ")}: leave ${paused.length === 1 ? "its commit" : "their commits"} empty.` : ""} They all apply, but \`${config[failed.check] ?? ""}\` fails with them. Its last lines:
+This checkout is upstream at ${build.source} with the patches on top, one commit each, named by its id: ${ids.join(", ")}.${removed.length > 0 ? ` Upstream already has ${removed.join(", ")}: leave ${removed.length === 1 ? "its commit" : "their commits"} empty.` : ""} They all apply, but \`${config[failed.check] ?? ""}\` fails with them. Its last lines:
 
 \`\`\`
 ${failed.lines}
 \`\`\`${changes}
 
-Make it pass. Fold each fix into the commit of the patch it belongs to (git commit --fixup, then an autosquash rebase onto ${base}), built on what upstream has now and in upstream's code and conventions, so each patch still does what its PATCH.md says. When you're done, the commits on ${base} are these patches, one each, named by its id, in this order.${config.setup !== undefined && failed.check === "verify" ? ` Dependencies are installed: \`${config.setup}\` ran here, so run it again if you change them.` : ""}${later.length > 0 ? ` Patches after these aren't applied yet: ${later.join(", ")}. Each goes on top, so leave what its PATCH.md asks for to it.` : ""}
+Make it pass. Fold each fix into the commit of the patch it belongs to (git commit --fixup, then an autosquash rebase onto ${base}), matching each patch's PATCH.md intent in upstream's style. If upstream at ${base} has a native version to build on, switch the broken patch to it. When you're done, the commits on ${base} are these patches, one each, named by its id, in this order.${config.setup !== undefined && failed.check === "verify" ? ` Dependencies are installed: \`${config.setup}\` ran here, so run it again if you change them.` : ""}${later.length > 0 ? ` Patches after these aren't applied yet: ${later.join(", ")}. Each goes on top of yours, so leave its intent to it.` : ""}
 
 The sync keeps your commits and puts ${DIR}/ and ${WORKFLOWS}/ back after you, except what this asks you to write there. Leave out of your commits anything your checks generated${generated.length > 0 ? `, and the changes setup made to ${generated.join(", ")}, which the sync rebuilds` : ""}.
-If upstream now does what a patch's PATCH.md asks, or something close enough that the patch would duplicate upstream's own version, edit that patch's commit so it's empty, keeping the commit, and write one line saying what upstream does to ${DIR}/<id>/UPSTREAM.md. The sync leaves the patch out.`;
+If upstream at ${base} already matches a patch's intent (built in, or via a setting), make that patch's commit empty and delete ${DIR}/<id>/ — the sync removes it.`;
 };
 
 // src/build/types.ts
@@ -1033,18 +1031,16 @@ var keepChecks = (config, written) => {
 };
 var nothingLeftButDeletions = (config, build, healing) => healing.left !== undefined && healing.left.conflicted.length === 0 && healing.left.rejected.length === 0 && healing.left.missed.length === 0 && !run("git", ["diff", "--quiet", healing.step, healing.before, "--", ...sourcePaths(config)], build.dir).ok;
 var keepHeal = (config, build, healing) => {
-  const { id, step, left, rejects, before, fresh, wish } = healing;
+  const { id, step, left, rejects, before, fresh } = healing;
   const doing = fresh ? "building" : "healing";
   git(build.dir, "reset", "--soft", "--quiet", step);
-  const reason = readText(upstreamDoc(build.dir, id)).trim();
-  const doc = patchDoc(build.dir, id);
-  const why = fresh ? readText(doc) : "";
+  const removed = !existsSync5(patchDoc(build.dir, id));
   const written = checksIn(build.dir);
   restoreControl(build.dir, step);
-  if (reason) {
+  if (removed) {
     keepChecks(config, written);
     reset(build.dir, step);
-    build.upstreamHas.set(id, reason);
+    build.upstreamHas.set(id, "upstream already matches its intent");
     return;
   }
   const marked = (left?.conflicted ?? []).filter((file) => {
@@ -1056,9 +1052,6 @@ var keepHeal = (config, build, healing) => {
   }
   if (workingTree(build.dir, rejects) === before && !nothingLeftButDeletions(config, build, healing)) {
     throw new AutoforkError(`the agent changed nothing while ${doing} ${id}`);
-  }
-  if (why.startsWith(wish)) {
-    writeFileSync4(doc, why);
   }
   keepChecks(config, written);
   build.healed.set(id, fresh ? "built" : "healed");
@@ -1073,10 +1066,9 @@ var heal = async (config, build, id, broken, patch) => {
     left,
     rejects,
     before: workingTree(build.dir, rejects),
-    fresh: unbuilt(build.dir, id),
-    wish: readFileSync4(patchDoc(build.dir, id), "utf8").trimEnd()
+    fresh: unbuilt(build.dir, id)
   };
-  const prompt = healPrompt(config, build, id, broken + (left === undefined ? "" : unfinished(left, build.source, patch?.from)));
+  const prompt = healPrompt(config, build, id, broken + (left === undefined ? "" : unfinished(left, build.source, patch?.from)), rebuildsOf(id));
   const doing = healing.fresh ? "building" : "healing";
   say(`${doing} ${id}`);
   try {
@@ -1108,17 +1100,16 @@ var justRebuiltFails = (config, build, ids, alone) => {
   const last = ids.findLastIndex((id) => build.healed.has(id));
   return last !== -1 && (last === 0 || !alone || passesAt(config, build, stepAt(build, last))) && (last === ids.length - 1 || !passesAt(config, build, stepAt(build, last + 1)));
 };
-var pauseWhatUpstreamHas = (build, ids) => {
-  const pausing = new Set;
+var removeWhatUpstreamHas = (build, ids) => {
+  const removing = new Set;
   for (const id of ids) {
-    const reason = readText(upstreamDoc(build.dir, id)).trim();
-    if (reason && !build.upstreamHas.has(id)) {
-      build.upstreamHas.set(id, reason);
+    if (!existsSync6(patchDoc(build.dir, id)) && !build.upstreamHas.has(id)) {
+      build.upstreamHas.set(id, "upstream already matches its intent");
       build.healed.delete(id);
-      pausing.add(id);
+      removing.add(id);
     }
   }
-  return pausing;
+  return removing;
 };
 var requireOneCommitPerPatch = (build, ids, check) => {
   const base = build.steps[0];
@@ -1132,7 +1123,7 @@ var requireOneCommitPerPatch = (build, ids, check) => {
     throw new AutoforkError(`the agent's commits on upstream aren't ${ids.join(", ")}, one per patch in that order, so nothing was pushed`);
   }
 };
-var readBackPatches = (config, build, ids, pausing) => {
+var readBackPatches = (config, build, ids, removing) => {
   const was = stepPairs(build.steps);
   const base = build.steps[0];
   build.steps = [base, ...git(build.dir, "rev-list", "--reverse", `${base}..HEAD`).split(`
@@ -1145,7 +1136,7 @@ var readBackPatches = (config, build, ids, pausing) => {
     const nowId = after === undefined ? "" : patchId(config, build.dir, after.from, after.to);
     if (build.upstreamHas.has(id)) {
       if (nowId) {
-        throw new AutoforkError(pausing.has(id) ? `the agent wrote UPSTREAM.md for ${id} but left its change in, so nothing was pushed` : `the agent's fix changed ${id}, which upstream already has, so nothing was pushed`);
+        throw new AutoforkError(removing.has(id) ? `the agent removed ${id} but left its change in, so nothing was pushed` : `the agent's fix changed ${id}, which upstream already has, so nothing was pushed`);
       }
     } else if (wasId && !nowId) {
       throw new AutoforkError(`the agent's fix left ${id} with nothing to add, so nothing was pushed: say in the PATCH.md files which patch makes which change, or merge them into one`);
@@ -1181,14 +1172,14 @@ var fix = async (config, build, failed, from, alone) => {
   if (!await runAgent(config, build.dir, `${failed.check} fix`, prompt, bot)) {
     throw new AutoforkError(`the agent failed while fixing ${failed.check}`);
   }
-  const pausing = pauseWhatUpstreamHas(build, ids);
+  const removing = removeWhatUpstreamHas(build, ids);
   requireOneCommitPerPatch(build, ids, failed.check);
   git(build.dir, "reset", "--quiet");
   restoreControl(build.dir, top);
   if (!run("git", ["diff", "--cached", "--quiet"], build.dir).ok) {
     gitWith(build.dir, bot, "commit", "--amend", "--quiet", "--no-verify", "--allow-empty", "--no-edit");
   }
-  readBackPatches(config, build, ids, pausing);
+  readBackPatches(config, build, ids, removing);
   build.ready = undefined;
   const still = failureAt(config, build, lastStep(build));
   if (still !== undefined) {
@@ -1333,12 +1324,12 @@ var compare = async (root, config, against, base = baseline(root)) => {
 };
 
 // src/config/write.ts
-import { existsSync as existsSync7, mkdirSync, readFileSync as readFileSync5, writeFileSync as writeFileSync5 } from "node:fs";
+import { existsSync as existsSync7, mkdirSync, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "node:fs";
 import path10 from "node:path";
 var keepPatches = (dir) => {
   const file = path10.join(dir, DIR, ".gitignore");
   if (!existsSync7(file)) {
-    writeFileSync5(file, `!*.patch
+    writeFileSync4(file, `!*.patch
 !*.md
 !*.json
 `);
@@ -1346,7 +1337,7 @@ var keepPatches = (dir) => {
 };
 var writeConfig = (dir, { upstream, follow, setup, generated, verify, agent, green, limits }) => {
   mkdirSync(path10.join(dir, DIR), { recursive: true });
-  writeFileSync5(configFile(dir), `${JSON.stringify({ upstream, follow, setup, generated, verify, agent, green, limits }, null, 2)}
+  writeFileSync4(configFile(dir), `${JSON.stringify({ upstream, follow, setup, generated, verify, agent, green, limits }, null, 2)}
 `);
   keepPatches(dir);
 };
@@ -1357,13 +1348,13 @@ var saveConfig = (target, { follow, picked }) => {
   }
   const config = { ...saved, follow, picked };
   if (JSON.stringify(config) !== JSON.stringify(saved)) {
-    writeFileSync5(configFile(target), `${JSON.stringify(config, null, 2)}
+    writeFileSync4(configFile(target), `${JSON.stringify(config, null, 2)}
 `);
   }
 };
 
 // src/patches/note.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync2, writeFileSync as writeFileSync6 } from "node:fs";
+import { existsSync as existsSync8, mkdirSync as mkdirSync2, writeFileSync as writeFileSync5 } from "node:fs";
 import path11 from "node:path";
 var NOTE = "fork-readme";
 var readmeToNote = (root, base, drift) => {
@@ -1378,7 +1369,7 @@ var addNote = (root, upstream, base, drift) => {
   if (readme !== undefined) {
     const name = path11.basename(upstream).replace(/\.git$/u, "");
     mkdirSync2(path11.join(root, DIR, NOTE), { recursive: true });
-    writeFileSync6(patchDoc(root, NOTE), `One line under the README's title says this is a personal fork of ${name} that updates itself with autofork, linking ${name}, https://autofork.com and this fork's \`${DIR}/\` folder. The rest of the README stays as upstream wrote it.
+    writeFileSync5(patchDoc(root, NOTE), `One line under the README's title says this is a personal fork of ${name} that updates itself with autofork, linking ${name}, https://autofork.com and this fork's \`${DIR}/\` folder. The rest of the README stays as upstream wrote it.
 
 To drop the line, delete it from the README and delete this folder, in the same commit.
 `);
@@ -1436,7 +1427,7 @@ var writeWorkflow = (root, upstream, every) => {
   if (hourly) {
     say(`${answer === "true" ? "This repo is private" : "Couldn't tell whether this repo is private"}, and a private repo's scheduled runs bill Actions minutes, so it checks hourly (--every 1h).`);
   }
-  writeFileSync7(file, workflow({
+  writeFileSync6(file, workflow({
     branch: git(root, "branch", "--show-current") || defaultBranch(root, upstream),
     cron: EVERY[every ?? (hourly ? "1h" : "15m")],
     site,
@@ -1638,35 +1629,33 @@ var link = async (root) => {
 };
 
 // src/cli/save.ts
-import { existsSync as existsSync12, rmSync as rmSync7, writeFileSync as writeFileSync9 } from "node:fs";
-import path15 from "node:path";
+import { existsSync as existsSync12, rmSync as rmSync7, writeFileSync as writeFileSync8 } from "node:fs";
+import path16 from "node:path";
 
 // src/build/refresh.ts
-import { existsSync as existsSync10, rmSync as rmSync6, writeFileSync as writeFileSync8 } from "node:fs";
+import { existsSync as existsSync10, rmSync as rmSync6, writeFileSync as writeFileSync7 } from "node:fs";
+import path14 from "node:path";
 var refresh = (target, config, build) => {
   keepPatches(target);
   const pairs = stepPairs(build.steps);
   for (const [index, id] of config.patches.entries()) {
+    if (build.upstreamHas.has(id)) {
+      continue;
+    }
     const pair = pairs[index];
     const diff = pair === undefined ? Buffer.alloc(0) : gitBytes(build.dir, "diff-tree", "-p", "--binary", "--full-index", pair.from, pair.to, "--", ...sourcePaths(config));
     if (diff.length > 0 || existsSync10(patchFile(target, id))) {
-      writeFileSync8(patchFile(target, id), diff);
+      writeFileSync7(patchFile(target, id), diff);
     }
   }
-  for (const [id, reason] of build.upstreamHas) {
-    rmSync6(patchFile(target, id), { force: true });
-    writeFileSync8(upstreamDoc(target, id), `${reason}
-
-${config.upstream} does this on its own as of ${short(build.source)}, so autofork stopped applying this patch.
-To keep upstream's version, delete ${DIR}/${id}/.
-To keep yours, say in PATCH.md how it differs from upstream's, delete this file and push. The next sync rebuilds it.
-`);
+  for (const id of build.upstreamHas.keys()) {
+    rmSync6(path14.join(target, DIR, id), { recursive: true, force: true });
   }
 };
 
 // src/config/read.ts
 import { existsSync as existsSync11, readdirSync as readdirSync2, readFileSync as readFileSync7 } from "node:fs";
-import path14 from "node:path";
+import path15 from "node:path";
 
 // src/config/limits.ts
 var LIMITS_TAKE_NUMBERS = `"limits" in ${DIR}/config.json takes numbers, like ${JSON.stringify(LIMITS)}`;
@@ -1674,7 +1663,7 @@ var isLimit = (value) => typeof value === "number" && Number.isFinite(value) && 
 var isLimits = (value) => value === undefined || isObject(value) && !Array.isArray(value) && Object.entries(value).every(([key, limit]) => Object.hasOwn(LIMITS, key) && isLimit(limit)) && !(("rebuild" in value) && value.rebuild === 0);
 
 // src/config/read.ts
-var discover = (root) => readdirSync2(path14.join(root, DIR), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync11(patchDoc(root, entry.name))).map((entry) => entry.name).toSorted();
+var discover = (root) => readdirSync2(path15.join(root, DIR), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync11(patchDoc(root, entry.name))).map((entry) => entry.name).toSorted();
 var readWritten = (root) => {
   let raw;
   try {
@@ -1725,7 +1714,7 @@ var readConfig = async (root) => {
     green: has(written, "green", isBoolean) ? written.green : undefined,
     limits: { ...LIMITS, ...written.limits },
     picked,
-    patches: discover(root).filter((id) => !existsSync11(upstreamDoc(root, id)))
+    patches: discover(root)
   };
 };
 
@@ -1736,10 +1725,9 @@ var save = async (root, args) => {
     throw new AutoforkError("usage: autofork save <id>   (id like fix-login)");
   }
   if (!existsSync12(patchDoc(root, id))) {
-    throw new AutoforkError(`write ${DIR}/${id}/PATCH.md first: what the change does and why`);
+    throw new AutoforkError(`write ${DIR}/${id}/PATCH.md first: the intent (what you want and why)`);
   }
   requireIntent(root, id);
-  rmSync7(upstreamDoc(root, id), { force: true });
   const config = await readConfig(root);
   await fetchUpstream(root, config);
   const files = workingTree(root);
@@ -1748,8 +1736,8 @@ var save = async (root, args) => {
     say(`nothing to save: your code matches what the patches build. Push ${DIR}/${id}/PATCH.md as it is and the next sync has an agent build it.`);
     return;
   }
-  const fold = path15.join(gitDir(root), "autofork-fold.patch");
-  writeFileSync9(fold, gitBytes(root, "diff-tree", "-p", "--binary", "--full-index", rebuilt, files, "--", ...sourcePaths(config)));
+  const fold = path16.join(gitDir(root), "autofork-fold.patch");
+  writeFileSync8(fold, gitBytes(root, "diff-tree", "-p", "--binary", "--full-index", rebuilt, files, "--", ...sourcePaths(config)));
   const result = await build(root, config, base, { fold: { id, patch: fold } });
   try {
     refresh(root, config, result);
@@ -1761,13 +1749,7 @@ var save = async (root, args) => {
 };
 
 // src/cli/status.ts
-import { existsSync as existsSync13 } from "node:fs";
-var noteOn = (root, id) => {
-  if (existsSync13(upstreamDoc(root, id))) {
-    return "  (upstream has it: see UPSTREAM.md)";
-  }
-  return unbuilt(root, id) ? "  (not built yet)" : "";
-};
+var noteOn = (root, id) => unbuilt(root, id) ? "  (not built yet)" : "";
 var status = async (root) => {
   const config = await readConfig(root);
   await fetchUpstream(root, config);
@@ -1918,7 +1900,7 @@ var rebuild = async (sync) => {
 var syncMessage = ({ config, source, behind, range }, { result, updated }) => {
   const lines = [
     ...[...result.healed].map(([id, done]) => `${done} ${id}`),
-    ...[...result.upstreamHas].map(([id, reason]) => `upstream has ${id}: ${reason}`),
+    ...[...result.upstreamHas].map(([id, reason]) => `removed ${id}: ${reason}`),
     ...updated === undefined ? behind.map((file) => `upstream changed ${file} in ${range}`) : updated.map((file) => `brought upstream's changes to ${file} in ${range}`)
   ];
   return [`autofork: sync ${config.upstream} to ${short(source)}`, lines.join(`

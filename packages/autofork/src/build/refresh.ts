@@ -1,9 +1,10 @@
 import { existsSync, rmSync, writeFileSync } from "node:fs";
+import path from "node:path";
 
 import type { Fork } from "../config/types.ts";
 import { keepPatches } from "../config/write.ts";
-import { DIR, patchFile, sourcePaths, upstreamDoc } from "../layout.ts";
-import { gitBytes, short } from "../platform/git.ts";
+import { DIR, patchFile, sourcePaths } from "../layout.ts";
+import { gitBytes } from "../platform/git.ts";
 import { stepPairs } from "./types.ts";
 import type { Build } from "./types.ts";
 
@@ -12,6 +13,9 @@ export const refresh = (target: string, config: Fork, build: Build) => {
   const pairs = stepPairs(build.steps);
 
   for (const [index, id] of config.patches.entries()) {
+    if (build.upstreamHas.has(id)) {
+      continue;
+    }
     const pair = pairs[index];
     const diff =
       pair === undefined
@@ -32,16 +36,7 @@ export const refresh = (target: string, config: Fork, build: Build) => {
       writeFileSync(patchFile(target, id), diff);
     }
   }
-  for (const [id, reason] of build.upstreamHas) {
-    rmSync(patchFile(target, id), { force: true });
-    writeFileSync(
-      upstreamDoc(target, id),
-      `${reason}
-
-${config.upstream} does this on its own as of ${short(build.source)}, so autofork stopped applying this patch.
-To keep upstream's version, delete ${DIR}/${id}/.
-To keep yours, say in PATCH.md how it differs from upstream's, delete this file and push. The next sync rebuilds it.
-`,
-    );
+  for (const id of build.upstreamHas.keys()) {
+    rmSync(path.join(target, DIR, id), { recursive: true, force: true });
   }
 };

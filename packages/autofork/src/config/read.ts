@@ -4,7 +4,7 @@ import path from "node:path";
 import { LIMITS } from "@autofork/contract";
 
 import { AutoforkError, messageOf } from "../failure.ts";
-import { configFile, DIR, patchDoc, upstreamDoc } from "../layout.ts";
+import { configFile, DIR, patchDoc } from "../layout.ts";
 import { has, isBoolean, isFilled, isObject, isText, isTextList } from "../platform/json.ts";
 import { defaultFollow } from "../upstream/follow.ts";
 import { isLimits, LIMITS_TAKE_NUMBERS } from "./limits.ts";
@@ -93,6 +93,6 @@ export const readConfig = async (root: string): Promise<Fork> => {
     green: has(written, "green", isBoolean) ? written.green : undefined,
     limits: { ...LIMITS, ...written.limits },
     picked,
-    patches: discover(root).filter((id) => !existsSync(upstreamDoc(root, id))),
+    patches: discover(root),
   };
 };

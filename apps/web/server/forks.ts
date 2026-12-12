@@ -651,6 +651,7 @@ const synced = (message: string, changeText: ChangeText) =>
     if (
       line === `built ${NOTE}` ||
       line === `healed ${NOTE}` ||
+      line.startsWith(`removed ${NOTE}:`) ||
       line.startsWith(`upstream has ${NOTE}:`)
     ) {
       return [];
@@ -668,10 +669,10 @@ const synced = (message: string, changeText: ChangeText) =>
       return [`Rebuilt "${changeText(healed)}" on the new release`];
     }
 
-    const paused = /^upstream has (?<id>\S+): (?<why>.+)$/u.exec(line)?.groups;
+    const removed = /^(?:removed|upstream has) (?<id>\S+): (?<why>.+)$/u.exec(line)?.groups;
 
-    if (paused?.id !== undefined && paused.why !== undefined) {
-      return [`Paused "${changeText(paused.id)}": ${paused.why}`];
+    if (removed?.id !== undefined && removed.why !== undefined) {
+      return [`Removed "${changeText(removed.id)}": ${removed.why}`];
     }
 
     return [];
@@ -960,8 +961,6 @@ const agentOf = (secrets: ReadonlySet<string>): Agent | null => {
   return secrets.has(SECRETS.chatgpt) ? "chatgpt" : null;
 };
 
-const Issue = Schema.Struct({ title: Schema.String, html_url: Schema.String });
-
 export const status = Effect.fn(function* status(owner: string, name: string) {
   const token = yield* GitHub.repoToken(owner, name).pipe(Effect.catch(() => GitHub.appToken));
 
@@ -1003,46 +1002,19 @@ export const status = Effect.fn(function* status(owner: string, name: string) {
               : Effect.succeed("");
           };
 
-          const paused = files.some((file) => file.path === "UPSTREAM.md")
-            ? summary(yield* read("UPSTREAM.md"))
-            : null;
-
           const built = files.some((file) => file.path.endsWith(".patch") && (file.size ?? 0) > 0);
 
-          return { id: dir.name, text: summary(yield* read("PATCH.md")), paused, built };
+          return { id: dir.name, text: summary(yield* read("PATCH.md")), built };
         }),
       ),
     { concurrency: 6 },
   );
 
-  const issues = found.some((change) => change.paused !== null)
-    ? yield* GitHub.get(
-        token,
-        `/repos/${owner}/${name}/issues?state=open&per_page=100`,
-        Schema.Array(Issue),
-      ).pipe(
-        Effect.map((list) => new Map(list.map((issue) => [issue.title, issue.html_url]))),
-        Effect.orElseSucceed(() => new Map<string, string>()),
-      )
-    : new Map<string, string>();
-
   const note = found.some((change) => change.id === NOTE);
 
   const changes = found
     .filter((change) => change.id !== NOTE)
-    .map(({ id, text, paused, built }): Change => {
-      if (paused !== null) {
-        return {
-          id,
-          text,
-          state: "paused",
-          upstream: paused,
-          issue: issues.get(`${id}: upstream does this now`) ?? null,
-        };
-      }
-
-      return { id, text, state: built ? "built" : "building", upstream: null, issue: null };
-    });
+    .map(({ id, text, built }): Change => ({ id, text, state: built ? "built" : "building" }));
 
   const secrets = yield* GitHub.get(
     token,

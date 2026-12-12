@@ -23,5 +23,3 @@ export const configFile = (dir: string) => path.join(dir, DIR, "config.json");
 export const patchFile = (dir: string, id: string) => path.join(dir, DIR, id, `${id}.patch`);
 
 export const patchDoc = (dir: string, id: string) => path.join(dir, DIR, id, "PATCH.md");
-
-export const upstreamDoc = (dir: string, id: string) => path.join(dir, DIR, id, "UPSTREAM.md");
