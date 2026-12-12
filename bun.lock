@@ -73,7 +73,7 @@
     },
     "packages/autofork": {
       "name": "autofork",
-      "version": "0.2.6",
+      "version": "0.2.7",
       "bin": {
         "autofork": "dist/autofork.js",
       },
