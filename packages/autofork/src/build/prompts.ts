@@ -14,9 +14,15 @@ const pickChecks = ({ setup }: Fork, source: string) =>
   }`;
 
 const runChecks = ({ setup, verify }: Fork, after: string[]) =>
-  `Run upstream's own checks for the code you touched, and ${verify === undefined ? "your `verify`" : `\`${verify}\``}, which the sync has to pass.${setup === undefined ? "" : ` Dependencies are installed: \`${setup}\` ran here, so run it again if you change them.`} Fix what your change breaks.${after.length > 0 ? ` Patches after this one aren't applied yet: ${after.join(", ")}. Each goes on top of yours, so leave what its PATCH.md asks for to it.` : ""}`;
+  `Run upstream's own checks for the code you touched, and ${verify === undefined ? "your `verify`" : `\`${verify}\``}, which the sync has to pass.${setup === undefined ? "" : ` Dependencies are installed: \`${setup}\` ran here, so run it again if you change them.`} Fix what your change breaks.${after.length > 0 ? ` Patches after this one aren't applied yet: ${after.join(", ")}. Each goes on top of yours, so leave its intent to it.` : ""}`;
 
-export const healPrompt = (config: Fork, build: Build, id: string, broken: string) => {
+export const healPrompt = (
+  config: Fork,
+  build: Build,
+  id: string,
+  broken: string,
+  rebuilt: number,
+) => {
   const index = config.patches.indexOf(id);
   const before = config.patches.slice(0, index);
   const after = config.patches.slice(index + 1).filter((later) => !build.upstreamHas.has(later));
@@ -24,30 +30,20 @@ export const healPrompt = (config: Fork, build: Build, id: string, broken: strin
   const generated = config.generated ?? [];
 
   const steps = [
-    `Read ${DIR}/${id}/PATCH.md. It says what the patch does and why, and that's the contract.`,
-    ...(fresh
-      ? []
-      : [
-          `${DIR}/${id}/${id}.patch is how it was done before. Use it as a guide, not as text to force in.`,
-        ]),
-    "Build it on what upstream has now, the smallest change that fully does what PATCH.md says: where upstream has its own version of what the patch touches, change that rather than bringing the old one back. Follow upstream's code and conventions, and leave everything else alone.",
+    `Read ${DIR}/${id}/PATCH.md. Its intent is the contract.`,
+    `Check upstream as it is now. If upstream already matches that intent — built in, or via a setting — delete ${DIR}/${id}/ and stop: the sync removes the patch.`,
+    `Otherwise, make the smallest change on current upstream that matches the intent, in upstream's style${fresh ? "" : ` (${DIR}/${id}/${id}.patch is how it was built before; discard what git already applied from it if upstream has a better place or a native version to build on)`}. Leave everything else alone.`,
     ...(config.verify === undefined ? [pickChecks(config, build.source)] : []),
     runChecks(config, after),
-    ...(fresh
-      ? [
-          `Add a short paragraph to the end of ${DIR}/${id}/PATCH.md on why it's built the way it is, for whoever rebuilds it after upstream moves. Keep what's there as it is.`,
-        ]
-      : []),
   ];
 
   return `${SYNCING(config.upstream)}
 
-This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}
+This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}${rebuilt > 0 ? ` This patch has already been rebuilt ${rebuilt} time${rebuilt === 1 ? "" : "s"} this month.` : ""}
 
 ${steps.map((step, number) => `${number + 1}. ${step}`).join("\n")}
 
-The sync keeps your source change and puts ${DIR}/ and ${WORKFLOWS}/ back after you, except what this asks you to write there. Remove anything your checks generated that git would pick up${generated.length > 0 ? `, but leave ${generated.join(", ")}, which the sync rebuilds` : ""}.
-If upstream already does what PATCH.md asks, or something close enough that building it would duplicate upstream's own version, write one line saying what upstream does to ${DIR}/${id}/UPSTREAM.md, and the sync leaves the patch out.`;
+The sync keeps your source change and puts ${DIR}/ and ${WORKFLOWS}/ back after you, except what this asks you to write there. Remove anything your checks generated that git would pick up${generated.length > 0 ? `, but leave ${generated.join(", ")}, which the sync rebuilds` : ""}.`;
 };
 
 export const fixPrompt = (
@@ -57,7 +53,7 @@ export const fixPrompt = (
   failed: Failed,
   from: string,
 ) => {
-  const paused = ids.filter((id) => build.upstreamHas.has(id));
+  const removed = ids.filter((id) => build.upstreamHas.has(id));
   const later = config.patches.slice(ids.length);
   const generated = config.generated ?? [];
   const changes =
@@ -68,14 +64,14 @@ export const fixPrompt = (
 
   return `${SYNCING(config.upstream)}
 
-This checkout is upstream at ${build.source} with the patches on top, one commit each, named by its id: ${ids.join(", ")}.${paused.length > 0 ? ` Upstream already has ${paused.join(", ")}: leave ${paused.length === 1 ? "its commit" : "their commits"} empty.` : ""} They all apply, but \`${config[failed.check] ?? ""}\` fails with them. Its last lines:
+This checkout is upstream at ${build.source} with the patches on top, one commit each, named by its id: ${ids.join(", ")}.${removed.length > 0 ? ` Upstream already has ${removed.join(", ")}: leave ${removed.length === 1 ? "its commit" : "their commits"} empty.` : ""} They all apply, but \`${config[failed.check] ?? ""}\` fails with them. Its last lines:
 
 \`\`\`
 ${failed.lines}
 \`\`\`${changes}
 
-Make it pass. Fold each fix into the commit of the patch it belongs to (git commit --fixup, then an autosquash rebase onto ${base}), built on what upstream has now and in upstream's code and conventions, so each patch still does what its PATCH.md says. When you're done, the commits on ${base} are these patches, one each, named by its id, in this order.${config.setup !== undefined && failed.check === "verify" ? ` Dependencies are installed: \`${config.setup}\` ran here, so run it again if you change them.` : ""}${later.length > 0 ? ` Patches after these aren't applied yet: ${later.join(", ")}. Each goes on top, so leave what its PATCH.md asks for to it.` : ""}
+Make it pass. Fold each fix into the commit of the patch it belongs to (git commit --fixup, then an autosquash rebase onto ${base}), matching each patch's PATCH.md intent in upstream's style. If upstream at ${base} has a native version to build on, switch the broken patch to it. When you're done, the commits on ${base} are these patches, one each, named by its id, in this order.${config.setup !== undefined && failed.check === "verify" ? ` Dependencies are installed: \`${config.setup}\` ran here, so run it again if you change them.` : ""}${later.length > 0 ? ` Patches after these aren't applied yet: ${later.join(", ")}. Each goes on top of yours, so leave its intent to it.` : ""}
 
 The sync keeps your commits and puts ${DIR}/ and ${WORKFLOWS}/ back after you, except what this asks you to write there. Leave out of your commits anything your checks generated${generated.length > 0 ? `, and the changes setup made to ${generated.join(", ")}, which the sync rebuilds` : ""}.
-If upstream now does what a patch's PATCH.md asks, or something close enough that the patch would duplicate upstream's own version, edit that patch's commit so it's empty, keeping the commit, and write one line saying what upstream does to ${DIR}/<id>/UPSTREAM.md. The sync leaves the patch out.`;
+If upstream at ${base} already matches a patch's intent (built in, or via a setting), make that patch's commit empty and delete ${DIR}/<id>/ — the sync removes it.`;
 };

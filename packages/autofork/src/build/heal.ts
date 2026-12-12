@@ -1,11 +1,12 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { runAgent } from "../agent/run.ts";
 import { CHECKS } from "../config/types.ts";
 import type { Checks, Config, Fork } from "../config/types.ts";
 import { AutoforkError } from "../failure.ts";
-import { configFile, DIR, patchDoc, sourcePaths, upstreamDoc } from "../layout.ts";
+import { configFile, DIR, patchDoc, sourcePaths } from "../layout.ts";
+import { rebuildsOf } from "../ledger/ledger.ts";
 import { merge, unfinished } from "../patches/apply.ts";
 import type { Left } from "../patches/apply.ts";
 import { unbuilt } from "../patches/files.ts";
@@ -34,7 +35,6 @@ interface Healing {
   rejects: string[];
   before: string;
   fresh: boolean;
-  wish: string;
 }
 
 const isCommand = (value: unknown): value is string => isText(value) && value.trim() !== "";
@@ -86,21 +86,19 @@ const nothingLeftButDeletions = (config: Config, build: Build, healing: Healing)
   ).ok;
 
 const keepHeal = (config: Config, build: Build, healing: Healing) => {
-  const { id, step, left, rejects, before, fresh, wish } = healing;
+  const { id, step, left, rejects, before, fresh } = healing;
   const doing = fresh ? "building" : "healing";
 
   git(build.dir, "reset", "--soft", "--quiet", step);
-  const reason = readText(upstreamDoc(build.dir, id)).trim();
-  const doc = patchDoc(build.dir, id);
-  const why = fresh ? readText(doc) : "";
+  const removed = !existsSync(patchDoc(build.dir, id));
   const written = checksIn(build.dir);
 
   restoreControl(build.dir, step);
 
-  if (reason) {
+  if (removed) {
     keepChecks(config, written);
     reset(build.dir, step);
-    build.upstreamHas.set(id, reason);
+    build.upstreamHas.set(id, "upstream already matches its intent");
 
     return;
   }
@@ -120,9 +118,6 @@ const keepHeal = (config: Config, build: Build, healing: Healing) => {
     !nothingLeftButDeletions(config, build, healing)
   ) {
     throw new AutoforkError(`the agent changed nothing while ${doing} ${id}`);
-  }
-  if (why.startsWith(wish)) {
-    writeFileSync(doc, why);
   }
   keepChecks(config, written);
   build.healed.set(id, fresh ? "built" : "healed");
@@ -145,13 +140,13 @@ export const heal = async (
     rejects,
     before: workingTree(build.dir, rejects),
     fresh: unbuilt(build.dir, id),
-    wish: readFileSync(patchDoc(build.dir, id), "utf8").trimEnd(),
   };
   const prompt = healPrompt(
     config,
     build,
     id,
     broken + (left === undefined ? "" : unfinished(left, build.source, patch?.from)),
+    rebuildsOf(id),
   );
   const doing = healing.fresh ? "building" : "healing";
 

@@ -143,11 +143,13 @@ if [ "$(git rev-parse HEAD)" != "$head" ]; then
   echo "pushed ${signed:0:12} to $GITHUB_REF_NAME, signed by GitHub"
   close_issues "Synced in ${signed:0:12}."
 
-  for doc in $(git diff --name-only --diff-filter=A "$head" HEAD -- '.autofork/*/UPSTREAM.md'); do
+  for doc in $(git diff --name-only --diff-filter=D "$head" HEAD -- '.autofork/*/PATCH.md'); do
     id="$(basename "$(dirname "$doc")")"
-    if ! gh issue create -R "$GITHUB_REPOSITORY" --title "$id: upstream does this now" \
-      --body "$(cat "$doc")"$'\n\n'"Paused in ${signed:0:12}." > /dev/null; then
-      echo "::warning::upstream has $id now and autofork paused it, but couldn't open an issue about it: turn on the fork's issues and give the workflow issues: write"
+    if ! gh issue create -R "$GITHUB_REPOSITORY" --title "$id: removed, upstream does this now" \
+      --body "Upstream already matches this patch's intent, so autofork removed \`.autofork/$id/\` in ${signed:0:12}.
+
+To bring your version back, revert ${signed:0:12} or add \`.autofork/$id/PATCH.md\` saying how yours differs from upstream's." > /dev/null; then
+      echo "::warning::upstream has $id now and autofork removed it, but couldn't open an issue about it: turn on the fork's issues and give the workflow issues: write"
     fi
   done
 

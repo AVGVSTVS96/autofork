@@ -157,21 +157,17 @@ test("once upstream moves, sync refuses to drop changes no patch holds, and fail
   sh(fork, "git reset -q --hard HEAD~1");
 });
 
-test("a patch upstream now does is paused, not applied, until you pick it up", () => {
+test("a patch upstream now does is removed, not applied", () => {
   commitUpstream(
     'export function greet(name) {\n  return "hi " + name.toUpperCase() + "!";\n}\n',
     "shout upstream",
   );
-  agent("echo 'upstream greet() upper-cases the name now' > .autofork/shout/UPSTREAM.md");
+  agent("rm -rf .autofork/shout");
   const { ok, log } = autofork(fork, "sync");
   expect(ok).toBe(true);
-  expect(log).toContain("upstream has shout: upstream greet() upper-cases the name now");
-  expect(sh(fork, "ls .autofork/shout")).toBe("PATCH.md\nUPSTREAM.md");
-  expect(file(fork, ".autofork/shout/UPSTREAM.md")).toContain(
-    "autofork stopped applying this patch",
-  );
+  expect(log).toContain("removed shout: upstream already matches its intent");
+  expect(existsSync(path.join(fork, ".autofork/shout"))).toBe(false);
   expect(file(fork, "app.js")).toContain('"hi " + name.toUpperCase() + "!"');
-  expect(autofork(fork, "status").log).toContain("shout  (upstream has it");
   agent("exit 1");
   write(upstream, "notes.txt", "two and a half\n");
   sh(upstream, "git commit -qam notes");
@@ -179,13 +175,9 @@ test("a patch upstream now does is paused, not applied, until you pick it up", (
   expect(file(fork, "notes.txt")).toBe("two and a half\n");
 });
 
-test("deleting UPSTREAM.md brings your version back", () => {
-  write(
-    fork,
-    ".autofork/shout/PATCH.md",
-    "greet() shouts the name and ends with three bangs, not upstream's one.\n",
-  );
-  sh(fork, "git rm -q .autofork/shout/UPSTREAM.md && git commit -qam 'keep mine'");
+test("re-adding PATCH.md brings your version back", () => {
+  patch("shout", "greet() shouts the name and ends with three bangs, not upstream's one.");
+  sh(fork, "git add -A && git commit -qm 'keep mine'");
   agent(`sed -i 's/ + "!";/ + "!!!";/' app.js`);
   const { ok, log } = autofork(fork, "sync");
   expect(ok).toBe(true);
@@ -220,9 +212,7 @@ test("a sync that doesn't heal follows upstream without a patch that's only a PA
   expect(log).toContain("built wave");
   expect(file(fork, "app.js")).toContain('"! o/"');
   expect(file(fork, ".autofork/wave/wave.patch")).toContain('"! o/"');
-  expect(file(fork, ".autofork/wave/PATCH.md")).toBe(
-    "greet() waves at the end.\n\nThe wave is text, so it works in any terminal.\n",
-  );
+  expect(file(fork, ".autofork/wave/PATCH.md")).toBe("greet() waves at the end.\n");
   agent("exit 1");
   expect(autofork(fork, "sync").log).toContain("already up to date");
 });
@@ -238,13 +228,13 @@ test("an agent that changes nothing fails the build after one run", () => {
   sh(fork, "git rm -rq .autofork/idle && git commit -qm 'drop idle'");
 });
 
-test("a patch upstream merged as is is paused without the agent", () => {
+test("a patch upstream merged as is is removed without the agent", () => {
   commitUpstream(file(fork, "app.js"), "merge the wave");
   agent("exit 1");
   const { ok, log } = autofork(fork, "sync");
   expect(ok).toBe(true);
-  expect(log).toContain("upstream has wave: the same change, line for line");
-  expect(sh(fork, "ls .autofork/wave")).toBe("PATCH.md\nUPSTREAM.md");
+  expect(log).toContain("removed wave: the same change, line for line");
+  expect(existsSync(path.join(fork, ".autofork/wave"))).toBe(false);
 });
 
 test("files verify leaves behind stay out of the fork", () => {

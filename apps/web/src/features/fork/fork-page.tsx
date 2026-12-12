@@ -91,41 +91,11 @@ const Missing = ({
 const Ticks = ({ text }: { text: string }) =>
   text.split("`").map((part, i) => (i % 2 === 1 ? <code key={part}>{part}</code> : part));
 
-const ChangeItem = ({
-  change,
-  app,
-  yours,
-}: {
-  change: Fork["changes"][number];
-  app: string;
-  yours: boolean;
-}) =>
-  change.state === "paused" ? (
-    <Item
-      state="paused"
-      end="paused"
-      detail={
-        <p className="why">
-          {change.upstream ?? `${app} does this now.`} autofork stopped applying it.
-          {yours ? " Keep theirs, or ask for a different change." : null}
-          {change.issue === null ? null : (
-            <>
-              {" "}
-              <a href={change.issue} target="_blank" rel="noreferrer">
-                Details
-              </a>
-            </>
-          )}
-        </p>
-      }
-    >
-      <Ticks text={change.text} />
-    </Item>
-  ) : (
-    <Item state={change.state === "built" ? "ok" : "now"} end={change.state}>
-      <Ticks text={change.text} />
-    </Item>
-  );
+const ChangeItem = ({ change }: { change: Fork["changes"][number] }) => (
+  <Item state={change.state === "built" ? "ok" : "now"} end={change.state}>
+    <Ticks text={change.text} />
+  </Item>
+);
 
 const ReadmeNote = ({ fork }: { fork: Fork }) => (
   <p className="fine aside">
@@ -154,7 +124,6 @@ const Body = ({
   waiting: boolean;
   yours: boolean;
 }) => {
-  const app = fork.upstream?.split("/")[1] ?? fork.name;
   const plan = fork.agent === "claude" ? "Claude" : "ChatGPT";
 
   return (
@@ -186,9 +155,7 @@ const Body = ({
 
       <ul className="card list changes">
         {fork.changes.length > 0 ? (
-          fork.changes.map((change) => (
-            <ChangeItem key={change.id} change={change} app={app} yours={yours} />
-          ))
+          fork.changes.map((change) => <ChangeItem key={change.id} change={change} />)
         ) : (
           <Item state="wait">No changes yet.</Item>
         )}

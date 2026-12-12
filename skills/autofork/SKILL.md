@@ -9,7 +9,7 @@ A fork with an `.autofork/` folder is upstream plus patches. A workflow rebuilds
 
 ```
 .autofork/<id>/
-├── PATCH.md      what the change does and why
+├── PATCH.md      the intent (what you want and why)
 └── <id>.patch    the diff, written by autofork
 ```
 
@@ -32,7 +32,7 @@ GitHub runs the workflow on the `cron` line in `.github/workflows/autofork.yml`,
 Start from a fork whose first sync has run: once it has the sign-in, wait for the autofork run you started to finish (`gh run list --repo <fork> -w autofork.yml -L 1`), then `git pull`.
 
 1. Make the change.
-2. Write `.autofork/<id>/PATCH.md`, the prose an agent rebuilds the change from after upstream rewrites that code: what the user wants and why, and why it's built the way it is where upstream does it differently. Write it from what the user asked for; a commit message or diff only says how.
+2. Write `.autofork/<id>/PATCH.md`, the prose an agent rebuilds the change from: the intent — what the user wants and why, not how it's built or where it goes in the code, so every sentence still holds after upstream rewrites that code. Write it from what the user asked for; a commit message or diff only says how.
 3. Run `npx autofork save <id>`.
 4. Commit everything and push.
 
@@ -46,7 +46,7 @@ Patches go on in the alphabetical order of their ids, each on top of the ones be
 
 ## When upstream has a patch
 
-If `.autofork/<id>/UPSTREAM.md` exists, upstream shipped its own version of that patch and autofork stopped applying it. Show the user what it says and ask which they want. Upstream's: delete `.autofork/<id>/`. Theirs: update `PATCH.md` to say how theirs differs from upstream's, delete `UPSTREAM.md`, and push; the next sync rebuilds it.
+When upstream already matches a patch's intent (built in, or via a setting), autofork removes `.autofork/<id>/` and opens an issue on the fork. If the user wants their own version back, revert that commit or add `.autofork/<id>/PATCH.md` saying how theirs differs from upstream's.
 
 ## When upstream changes a workflow
 

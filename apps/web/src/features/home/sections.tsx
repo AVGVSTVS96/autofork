@@ -40,8 +40,7 @@ export const Meant = () => (
         <span className="wish-label">You asked</span>
         <p>always show context usage</p>
         <span className="wish-file">
-          <b>PATCH.md</b> Always show the thread&apos;s context usage in the composer. Build it on
-          whatever T3 Code shows for context at the time.
+          <b>PATCH.md</b> Always show each thread&apos;s context window.
         </span>
       </div>
 

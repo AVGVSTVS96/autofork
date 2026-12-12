@@ -29,7 +29,7 @@ Each change you keep is a folder in `.autofork/`:
 
 ```
 .autofork/context-usage/
-├── PATCH.md              what it does and why
+├── PATCH.md              the intent (what you want and why)
 └── context-usage.patch   the diff
 ```
 
@@ -43,27 +43,19 @@ Or just write the `PATCH.md` and push. The workflow has an agent build it.
 
 Patches go on in the alphabetical order of their folder names, each on top of the ones before it. A patch the others need, like one that makes a package split out of a monorepo build on its own, needs a name that sorts first, like `0-standalone`.
 
-A `PATCH.md` is plain prose: what you want and why, and why it's built the way it is, not which lines it touches, so an agent can rebuild it on whatever upstream looks like next. This is the one in [my T3 Code fork](https://github.com/AVGVSTVS96/t3code/tree/main/.autofork/context-usage):
+A `PATCH.md` is plain prose: the intent — what you want and why, not how it's built or where it goes in the code. Every sentence should still hold after upstream rewrites that code, so an agent can rebuild it on whatever upstream looks like next. For example:
 
 ```md
-Always show the thread's context usage in the composer.
-
-Build it on whatever T3 Code shows for context at the time. Right now that's
-the compact button next to send, which only shows up once a thread gets big:
-keep it there all the time with the context number, as just the icon, without
-the "Full"/"Compact" text. Clicking it still makes the next send compact first.
-
-If T3 Code knows whether the prompt cache is still warm, say so in the
-button's tooltip.
-
-Once T3 Code shows context usage all the time by default, this patch is done.
+Always show each thread's context window.
 ```
 
 ## Updates
 
 When upstream publishes a release, the workflow rebuilds your fork on it. Patches that still apply go in with git. When one doesn't, an agent rebuilds it from its `PATCH.md`, starting from what git could still apply. When your `setup` or `verify` command fails with the patches, and upstream didn't break it on its own, an agent fixes the patches. Once `verify` passes, the result is pushed as a signed commit.
 
-When upstream ships its own version of one of your patches, autofork stops applying it and opens an issue on your fork. The fork takes upstream's version, and the agent isn't called for that patch again. You decide what happens next: delete the patch's folder to keep upstream's, or say in its `PATCH.md` how yours differs and delete its `UPSTREAM.md` to bring yours back.
+When upstream matches a patch's intent — built in, or via a setting — autofork removes `.autofork/<id>/` and opens an issue on your fork. The fork takes upstream's version, and the agent isn't called for that patch again. If you want your own version back, revert the commit or add a `PATCH.md` saying how yours differs from upstream's.
+
+A patch git still applies cleanly is only checked against upstream line for line. The agent checks whether upstream matches a patch's intent when it heals or fixes a patch. To have it check now, delete `<id>.patch` and the next sync rebuilds the patch from its `PATCH.md`.
 
 The agent only runs when a patch is new or a release breaks one, a release makes `setup` or `verify` fail, or upstream changes a workflow your fork keeps. A check that fails at random costs a run too, so it should give the same answer every time. Between releases, the workflow's scheduled check is git only and ends in seconds. When the autofork step fails, runs out of time or is cancelled, it opens an issue on your fork saying why, and the next sync that goes through closes it. A rebuild that fails or runs out of time isn't retried until upstream or your fork changes, even when autofork.com starts the run; re-running the failed run while nothing has landed on the branch since, or starting the workflow by hand (Run workflow), retries it.
 

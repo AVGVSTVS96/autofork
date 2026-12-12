@@ -89,9 +89,7 @@ export const unfinished = (
   ].filter(Boolean);
 
   const changes =
-    from !== undefined && from !== to
-      ? ` To see what upstream changed under them: git diff ${from} ${to} -- ${files.join(" ")}`
-      : "";
+    from !== undefined && from !== to ? ` Upstream's changes: git diff --stat ${from} ${to}` : "";
 
-  return ` Git applied the rest of it. What's left: ${left.join("; ")}.${changes}`;
+  return ` Git applied what still fit from the old patch, leaving ${left.join("; ")}.${changes}`;
 };

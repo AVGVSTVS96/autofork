@@ -133,9 +133,7 @@ export type Run = typeof Run.Type;
 export const Change = Schema.Struct({
   id: Schema.String,
   text: Schema.String,
-  state: Schema.Literals(["built", "building", "paused"]),
-  upstream: Schema.NullOr(Schema.String),
-  issue: Schema.NullOr(Schema.String),
+  state: Schema.Literals(["built", "building"]),
 });
 
 export type Change = typeof Change.Type;

@@ -6,7 +6,7 @@ export const Item = ({
   end,
   detail,
 }: {
-  state: "ok" | "now" | "wait" | "bad" | "paused";
+  state: "ok" | "now" | "wait" | "bad";
   children: ReactNode;
   end?: string | undefined;
   detail?: ReactNode;

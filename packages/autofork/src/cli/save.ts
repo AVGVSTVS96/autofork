@@ -7,7 +7,7 @@ import { refresh } from "../build/refresh.ts";
 import { cleanup } from "../build/worktree.ts";
 import { readConfig } from "../config/read.ts";
 import { AutoforkError } from "../failure.ts";
-import { DIR, patchDoc, sourcePaths, upstreamDoc } from "../layout.ts";
+import { DIR, patchDoc, sourcePaths } from "../layout.ts";
 import { PATCH_ID, requireIntent } from "../patches/files.ts";
 import { say } from "../platform/action.ts";
 import { gitBytes, gitDir, workingTree } from "../platform/git.ts";
@@ -21,11 +21,12 @@ export const save = async (root: string, args: string[]) => {
   }
 
   if (!existsSync(patchDoc(root, id))) {
-    throw new AutoforkError(`write ${DIR}/${id}/PATCH.md first: what the change does and why`);
+    throw new AutoforkError(
+      `write ${DIR}/${id}/PATCH.md first: the intent (what you want and why)`,
+    );
   }
 
   requireIntent(root, id);
-  rmSync(upstreamDoc(root, id), { force: true });
   const config = await readConfig(root);
 
   await fetchUpstream(root, config);
