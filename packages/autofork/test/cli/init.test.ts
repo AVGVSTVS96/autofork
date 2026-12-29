@@ -114,9 +114,7 @@ esac
 
   expect(ok).toBe(true);
   expect(log).toContain("This repo is private");
-  expect(log).toContain(
-    String.raw`sh -c 'd=$(mktemp -d) && trap "rm -rf \"\$d\"" EXIT && CODEX_HOME="$d" codex login --device-auth && gh secret set CODEX_AUTH --repo me/app < "$d/auth.json"'`,
-  );
+  expect(log).toContain("npx autofork chatgpt --repo me/app");
   expect(log).toContain(
     "Commit and push, and the fork follows upstream.\nAn agent builds new patches and the ones upstream breaks. Give it a Claude sign-in:\n  claude setup-token\n  gh secret set CLAUDE_CODE_OAUTH_TOKEN --repo me/app\n",
   );
@@ -213,7 +211,7 @@ test("init and fork write the limits, the schedule --every picks, id-token: writ
   const { ok, log } = autofork(mine, "init", origin, "--every", "1h");
   expect(ok).toBe(true);
   expect(log).toContain(
-    "To sync on time, and keep a ChatGPT sign-in working past a week: npx autofork link",
+    "To sync on time and renew ChatGPT access automatically: npx autofork link",
   );
   expect(configOf(mine).limits).toEqual({
     runs: 10,

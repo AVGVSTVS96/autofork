@@ -100,13 +100,6 @@ export const MyFork = Schema.Struct({
 
 export type MyFork = typeof MyFork.Type;
 
-export const DeviceCode = Schema.Struct({ code: Schema.String, url: Schema.String });
-
-export const DeviceWait = Schema.Union([
-  Schema.Struct({ status: Schema.Literal("waiting") }),
-  Schema.Struct({ status: Schema.Literal("started"), owner: Schema.String, name: Schema.String }),
-]);
-
 export const Step = Schema.Struct({
   name: Schema.String,
   status: Schema.String,
@@ -183,11 +176,10 @@ export const AppGroup = HttpApiGroup.make("app").add(
     success: Started,
     error: [Problem, SignedOut],
   }),
-  HttpApiEndpoint.post("chatgptStart", "/api/chatgpt", { success: DeviceCode, error: Problem }),
   HttpApiEndpoint.post("chatgptFinish", "/api/forks/:owner/:name/chatgpt", {
     params: fork,
     payload: Schema.Struct({ change: Schema.String }),
-    success: DeviceWait,
+    success: Started,
     error: [Problem, SignedOut],
   }),
   HttpApiEndpoint.get("fork", "/api/forks/:owner/:name", {

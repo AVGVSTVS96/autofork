@@ -483,9 +483,10 @@ export const start = Effect.fn(function* start(
   owner: string,
   name: string,
   change: string,
-  agent: Agent,
-  credential: string,
+  signIn: { agent: "claude"; token: string } | { agent: "chatgpt" },
 ) {
+  const { agent } = signIn;
+
   if (!change.trim()) {
     return yield* new Problem({ message: "Say what you'd change." });
   }
@@ -515,7 +516,19 @@ export const start = Effect.fn(function* start(
     });
   }
 
-  yield* GitHub.setSecret(user.token, owner, name, SECRETS[agent], credential);
+  yield* signIn.agent === "claude"
+    ? GitHub.setSecret(user.token, owner, name, SECRETS.claude, signIn.token)
+    : GitHub.get(
+        user.token,
+        `/repos/${owner}/${name}/actions/secrets/${SECRETS.chatgpt}`,
+        Schema.Struct({ name: Schema.Literal(SECRETS.chatgpt) }),
+      ).pipe(
+        Effect.catchIf(
+          GitHub.missing,
+          problem("Finish signing in with ChatGPT in your terminal, then try again."),
+        ),
+      );
+
   yield* GitHub.deleteSecret(
     user.token,
     owner,

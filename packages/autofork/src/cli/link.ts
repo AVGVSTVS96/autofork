@@ -1,4 +1,3 @@
-import { spawn } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 
 import type { LinkAsk } from "@autofork/contract";
@@ -9,12 +8,7 @@ import { say } from "../platform/action.ts";
 import { site } from "../platform/env.ts";
 import { origin } from "../platform/github.ts";
 import { has, isObject, readBody } from "../platform/json.ts";
-import { run } from "../platform/process.ts";
-
-const OPENERS = new Map<string, string>([
-  ["darwin", "open"],
-  ["win32", "explorer"],
-]);
+import { openInBrowser, run } from "../platform/process.ts";
 
 const POLL = 3000;
 
@@ -61,13 +55,6 @@ const linkedBefore = async (ask: LinkAsk, deadline: number): Promise<boolean> =>
   await sleep(POLL);
 
   return await ((await linked(ask)) === true || linkedBefore(ask, deadline));
-};
-
-const openInBrowser = (page: string) => {
-  spawn(OPENERS.get(process.platform) ?? "xdg-open", [page], { detached: true, stdio: "ignore" })
-    // oxlint-disable-next-line no-empty-function -- the page's address is printed above, so a browser that won't open needs nothing more
-    .on("error", () => {})
-    .unref();
 };
 
 export const link = async (root: string) => {

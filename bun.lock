@@ -42,13 +42,11 @@
         "@autofork/contract": "workspace:*",
         "@effect/atom-react": "4.1.2",
         "@effect/platform-browser": "4.1.2",
-        "@noble/hashes": "2.4.0",
         "@tanstack/react-router": "1.170.46",
         "convex": "1.49.0",
         "effect": "4.1.2",
         "react": "catalog:",
         "react-dom": "catalog:",
-        "tweetnacl": "1.0.3",
       },
       "devDependencies": {
         "@babel/core": "8.1.0",
@@ -81,11 +79,16 @@
         "@autofork/contract": "workspace:*",
         "@types/bun": "catalog:",
         "@types/node": "catalog:",
+        "jose": "6.3.1",
         "typescript": "catalog:",
       },
     },
     "packages/contract": {
       "name": "@autofork/contract",
+      "dependencies": {
+        "@noble/hashes": "2.4.0",
+        "tweetnacl": "1.0.3",
+      },
       "devDependencies": {
         "@types/bun": "catalog:",
         "typescript": "catalog:",
@@ -763,6 +766,8 @@
     "isbot": ["isbot@5.2.2", "", {}, "sha512-iQcBXcd+Rv/pkubRyGh2utW2j1oPG5hZY6TUhVPpqK4G+o3IbxpJNx04hgksjc/N7GK5pEorUxDeg31cFgEk/w=="],
 
     "jiti": ["jiti@2.7.0", "", { "bin": { "jiti": "lib/jiti-cli.mjs" } }, "sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ=="],
+
+    "jose": ["jose@6.3.1", "", {}, "sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg=="],
 
     "js-tokens": ["js-tokens@10.0.0", "", {}, "sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q=="],
 

@@ -19,7 +19,7 @@ import * as Env from "./env.ts";
 import * as Forks from "./forks.ts";
 import * as GitHub from "./github.ts";
 import * as Icon from "./icon.ts";
-import { saveCodexAuth, workflowToken } from "./oidc.ts";
+import { chatgptKey, saveCodexAuth, workflowToken } from "./oidc.ts";
 import * as Session from "./session.ts";
 
 const friendly = (error: GitHub.GitHubError) => {
@@ -148,14 +148,10 @@ const AppLive = HttpApiBuilder.group(Api, "app", (handlers) =>
 
           const token = yield* Agents.claudeToken(payload.code, claude);
 
-          const started = yield* Forks.start(
-            user,
-            params.owner,
-            params.name,
-            payload.change,
-            "claude",
+          const started = yield* Forks.start(user, params.owner, params.name, payload.change, {
+            agent: "claude",
             token,
-          );
+          });
 
           yield* Session.update((session) => ({ ...Struct.omit(session, ["claude"]), user }));
 
@@ -163,46 +159,13 @@ const AppLive = HttpApiBuilder.group(Api, "app", (handlers) =>
         }),
       ),
     )
-    .handle("chatgptStart", () =>
-      Effect.gen(function* chatgptStart() {
-        const device = yield* Agents.chatgptStart;
-        yield* Session.update((session) => ({
-          ...session,
-          chatgpt: { id: device.id, code: device.code, at: device.at },
-        }));
-
-        return { code: device.code, url: device.url };
-      }),
-    )
     .handle("chatgptFinish", ({ params, payload }) =>
       github(
-        Effect.gen(function* chatgptFinish() {
-          const user = yield* GitHub.signedIn;
-          const { chatgpt } = yield* Session.read;
-
-          if (!chatgpt) {
-            return yield* new Problem({ message: "Start the ChatGPT sign-in again." });
-          }
-
-          const auth = yield* Agents.chatgptAuth(chatgpt);
-
-          if (auth === null) {
-            return { status: "waiting" as const };
-          }
-
-          const started = yield* Forks.start(
-            user,
-            params.owner,
-            params.name,
-            payload.change,
-            "chatgpt",
-            auth,
-          );
-
-          yield* Session.update((session) => ({ ...Struct.omit(session, ["chatgpt"]), user }));
-
-          return { status: "started" as const, ...started };
-        }),
+        GitHub.signedIn.pipe(
+          Effect.flatMap((user) =>
+            Forks.start(user, params.owner, params.name, payload.change, { agent: "chatgpt" }),
+          ),
+        ),
       ),
     )
     .handle("fork", ({ params }) => github(Forks.status(params.owner, params.name)))
@@ -360,6 +323,15 @@ const refused = Effect.catchCause((cause) => {
     : Effect.logWarning(cause).pipe(Effect.as(answer));
 });
 
+const chatgptKeyRoute = HttpRouter.add("GET", "/api/chatgpt/auth", (request) =>
+  chatgptKey(request.headers.authorization).pipe(
+    Effect.map((key) =>
+      HttpServerResponse.jsonUnsafe(key, { headers: { "cache-control": "no-store" } }),
+    ),
+    refused,
+  ),
+);
+
 const codexAuthRoute = HttpRouter.add(
   "POST",
   "/api/chatgpt/auth",
@@ -436,6 +408,7 @@ const Routes = Layer.mergeAll(
   signInRoute,
   callbackRoute,
   installRoute,
+  chatgptKeyRoute,
   codexAuthRoute,
   workflowTokenRoute,
   iconRoute,

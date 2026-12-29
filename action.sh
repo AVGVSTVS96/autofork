@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+chatgpt=""
+if [ -n "${CODEX_AUTH:-}" ] && jq -e 'has("client_id") and (has("tokens") | not)' >/dev/null 2>&1 <<<"$CODEX_AUTH"; then
+  chatgpt="$CODEX_AUTH"
+  unset CODEX_AUTH
+fi
+
 open_issue() {
   gh issue list -R "$GITHUB_REPOSITORY" --state open --limit 1000 --json number,title \
     --jq "map(select(.title == \"$1\"))[0].number // empty" 2> /dev/null
@@ -92,7 +98,7 @@ if [ -n "${WORKFLOW_TOKEN_URL:-}" ] &&
   fi
 fi
 
-if ! node "$GITHUB_ACTION_PATH/packages/autofork/dist/autofork.js" sync ${skip:+--skip "$skip"} $heal $leave_workflows; then
+if ! AUTOFORK_CHATGPT="$chatgpt" node "$GITHUB_ACTION_PATH/packages/autofork/dist/autofork.js" sync ${skip:+--skip "$skip"} $heal $leave_workflows; then
   echo "result=failed" >> "$GITHUB_OUTPUT"
   exit 1
 fi

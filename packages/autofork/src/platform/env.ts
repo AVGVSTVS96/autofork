@@ -16,6 +16,9 @@ const oidcToken = filled(withheld("ACTIONS_ID_TOKEN_REQUEST_TOKEN"));
 export const oidc =
   oidcUrl === undefined || oidcToken === undefined ? undefined : { url: oidcUrl, token: oidcToken };
 
+export const chatgptAuth = filled(withheld("AUTOFORK_CHATGPT"));
+export const chatgptUrl = filled(withheld("CODEX_AUTH_URL"));
+
 export const ledgerPath = withheld("AUTOFORK_LEDGER");
 
 export const site = env.AUTOFORK_URL ?? "https://autofork.com";

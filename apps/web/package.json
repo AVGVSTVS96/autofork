@@ -12,13 +12,11 @@
     "@autofork/contract": "workspace:*",
     "@effect/atom-react": "4.1.2",
     "@effect/platform-browser": "4.1.2",
-    "@noble/hashes": "2.4.0",
     "@tanstack/react-router": "1.170.46",
     "convex": "1.49.0",
     "effect": "4.1.2",
     "react": "catalog:",
-    "react-dom": "catalog:",
-    "tweetnacl": "1.0.3"
+    "react-dom": "catalog:"
   },
   "devDependencies": {
     "@babel/core": "8.1.0",
