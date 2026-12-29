@@ -1,6 +1,6 @@
 import { createSign } from "node:crypto";
 
-import { blake2b } from "@noble/hashes/blake2.js";
+import { seal } from "@autofork/contract/secret";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -9,7 +9,6 @@ import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import nacl from "tweetnacl";
 
 import { SignedOut } from "../shared/api.ts";
 import { Env } from "./env.ts";
@@ -403,6 +402,9 @@ export const signedIn = Effect.gen(function* signedIn() {
 
 const PublicKey = Schema.Struct({ key: Schema.String, key_id: Schema.String });
 
+export const secretKey = (token: string, owner: string, name: string) =>
+  get(token, `/repos/${owner}/${name}/actions/secrets/public-key`, PublicKey);
+
 export const setSecret = Effect.fn(function* setSecret(
   token: string,
   owner: string,
@@ -410,20 +412,8 @@ export const setSecret = Effect.fn(function* setSecret(
   secret: string,
   value: string,
 ) {
-  const { key, key_id } = yield* get(
-    token,
-    `/repos/${owner}/${name}/actions/secrets/public-key`,
-    PublicKey,
-  );
-
-  const recipient = Buffer.from(key, "base64");
-  const ephemeral = nacl.box.keyPair();
-  const nonce = blake2b(Buffer.concat([ephemeral.publicKey, recipient]), { dkLen: 24 });
-  const boxed = nacl.box(new TextEncoder().encode(value), nonce, recipient, ephemeral.secretKey);
-  yield* send(token, "PUT", `/repos/${owner}/${name}/actions/secrets/${secret}`, {
-    encrypted_value: Buffer.concat([ephemeral.publicKey, boxed]).toString("base64"),
-    key_id,
-  });
+  const key = yield* secretKey(token, owner, name);
+  yield* send(token, "PUT", `/repos/${owner}/${name}/actions/secrets/${secret}`, seal(value, key));
 });
 
 export const deleteSecret = (token: string, owner: string, name: string, secret: string) =>

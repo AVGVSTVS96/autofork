@@ -2,11 +2,11 @@ export const signIn = (repo: string) =>
   `An agent builds new patches and the ones upstream breaks. Give it a Claude sign-in:
   claude setup-token
   gh secret set CLAUDE_CODE_OAUTH_TOKEN${repo}
-or a ChatGPT one, with device code login on in ChatGPT's security settings:
-  sh -c 'd=$(mktemp -d) && trap "rm -rf \\"\\$d\\"" EXIT && CODEX_HOME="$d" codex login --device-auth && gh secret set CODEX_AUTH${repo} < "$d/auth.json"'`;
+or sign in with ChatGPT:
+  npx autofork chatgpt${repo}`;
 
 export const LINK_HINT =
-  "To sync on time, and keep a ChatGPT sign-in working past a week: npx autofork link";
+  "To sync on time and renew ChatGPT access automatically: npx autofork link";
 
 export const FORK_OPTIONS =
   "[--follow <releases | channel | branch>] [--setup <command>] [--generated <files>] [--verify <command>] [--every <5m | 15m | 1h | 1d>]";
@@ -20,6 +20,8 @@ Usage:
   autofork save <id>            save your changes as the patch in .autofork/<id>
   autofork status               your patches, and changes no patch holds yet
   autofork sync                 rebuild on upstream; an agent heals what breaks
+  autofork chatgpt [--repo owner/repo] [--account name]
+                               connect this fork to your ChatGPT plan
   autofork link                 have autofork.com start its syncs on time
 
 Options for fork and init:

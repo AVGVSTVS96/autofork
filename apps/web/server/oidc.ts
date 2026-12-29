@@ -22,19 +22,38 @@ const hiccups = {
   times: 3,
 };
 
-const CodexAuth = Schema.Struct({ tokens: Schema.Struct({ refresh_token: Schema.String }) });
+export const chatgptKey = Effect.fn(function* chatgptKey(authorization: string | undefined) {
+  const claims = yield* verify(authorization);
+  const [owner = "", name = ""] = claims.repository.split("/");
+
+  return yield* GitHub.repoToken(owner, name).pipe(
+    Effect.flatMap((token) => GitHub.secretKey(token, owner, name)),
+    Effect.retry(hiccups),
+  );
+});
+
+const CodexAuth = Schema.Union([
+  Schema.Struct({ key_id: Schema.NonEmptyString, encrypted_value: Schema.NonEmptyString }),
+  Schema.Struct({ tokens: Schema.Struct({ refresh_token: Schema.NonEmptyString }) }),
+]);
 
 export const saveCodexAuth = Effect.fn(function* saveCodexAuth(
   authorization: string | undefined,
   body: string,
 ) {
   const claims = yield* verify(authorization);
-  yield* Schema.decodeUnknownEffect(Schema.fromJsonString(CodexAuth))(body).pipe(
+
+  const secret = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(CodexAuth))(body).pipe(
     Effect.mapError(() => new Problem({ message: "that isn't a Codex sign-in" })),
   );
+
   const [owner = "", name = ""] = claims.repository.split("/");
   yield* GitHub.repoToken(owner, name).pipe(
-    Effect.flatMap((token) => GitHub.setSecret(token, owner, name, "CODEX_AUTH", body)),
+    Effect.flatMap((token) =>
+      "encrypted_value" in secret
+        ? GitHub.send(token, "PUT", `/repos/${owner}/${name}/actions/secrets/CODEX_AUTH`, secret)
+        : GitHub.setSecret(token, owner, name, "CODEX_AUTH", body),
+    ),
     Effect.retry(hiccups),
   );
 });

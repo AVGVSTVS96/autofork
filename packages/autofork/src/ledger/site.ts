@@ -9,7 +9,7 @@ interface Oidc {
   token: string;
 }
 
-type Body = LedgerOpen | LedgerClose;
+type Body = LedgerOpen | LedgerClose | { key_id: string; encrypted_value: string };
 
 const STALE_CONNECTION = Symbol("a connection the server closed while an agent ran");
 
@@ -17,7 +17,7 @@ const TIMEOUT = 10_000;
 
 const isMinted = (value: unknown): value is { value: string } => has(value, "value", isText);
 
-const send = async ({ url, token }: Oidc, route: string, body: Body) => {
+const send = async ({ url, token }: Oidc, route: string, body?: Body) => {
   const minted = await fetch(`${url}&audience=${OIDC_AUDIENCE}`, {
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(TIMEOUT),
@@ -26,16 +26,17 @@ const send = async ({ url, token }: Oidc, route: string, body: Body) => {
   const answer = await readBody(minted, isMinted);
 
   return minted.ok && answer !== undefined
-    ? await fetch(`${site}/api/${route}`, {
-        method: "POST",
+    ? await fetch(route, {
+        redirect: "error",
+        method: body ? "POST" : "GET",
         headers: { authorization: `Bearer ${answer.value}`, "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: body && JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT),
       })
     : undefined;
 };
 
-const attempt = async (credentials: Oidc, route: string, body: Body) => {
+const attempt = async (credentials: Oidc, route: string, body?: Body) => {
   try {
     return await send(credentials, route, body);
   } catch (error) {
@@ -45,7 +46,7 @@ const attempt = async (credentials: Oidc, route: string, body: Body) => {
 
 export const reportsToSite = oidc !== undefined;
 
-export const callSite = async (route: string, body: Body) => {
+export const callEndpoint = async (route: string, body?: Body) => {
   const first = oidc === undefined ? undefined : await attempt(oidc, route, body);
 
   const answer =
@@ -53,3 +54,6 @@ export const callSite = async (route: string, body: Body) => {
 
   return answer === STALE_CONNECTION ? undefined : answer;
 };
+
+export const callSite = async (route: string, body: LedgerOpen | LedgerClose) =>
+  await callEndpoint(`${site}/api/${route}`, body);

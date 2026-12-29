@@ -163,6 +163,15 @@ export const SettingsCard = ({
           longer apply after upgrading.
         </p>
       )}
+      {fork.agent === "chatgpt" ? (
+        <p className="fine">
+          To connect an older Codex sign-in to autofork’s ChatGPT limit or renew access, run{" "}
+          <code>
+            npx autofork chatgpt --repo {owner}/{name}
+          </code>{" "}
+          in your terminal.
+        </p>
+      ) : null}
       <div className="save">
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Saving…" : "Save"}

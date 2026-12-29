@@ -4,8 +4,10 @@ import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
 
 import type { Agent, LedgerClose, LedgerOpen } from "@autofork/contract";
 
+import { usage } from "../chatgpt/oauth.ts";
+import { chatgptEnv } from "../chatgpt/session.ts";
 import type { Config } from "../config/types.ts";
-import { NoRoomError } from "../failure.ts";
+import { AutoforkError, NoRoomError } from "../failure.ts";
 import { shortfall, startRun } from "../ledger/ledger.ts";
 import { callSite, reportsToSite } from "../ledger/site.ts";
 import { say } from "../platform/action.ts";
@@ -115,6 +117,8 @@ export const runAgent = async (
 
   const { agent, command } = agentCommand(config, dir);
 
+  const environment = agent === "codex" ? await chatgptEnv(env, limits.minutes) : env;
+
   startRun(dir);
   const { id, refused } = await openRow({ patch: what, agent });
 
@@ -123,7 +127,7 @@ export const runAgent = async (
     agent,
     command,
     prompt,
-    env,
+    environment,
     limits.minutes * 60_000,
   );
 
@@ -146,6 +150,12 @@ export const runAgent = async (
 
   if (reportsToSite && !refused && !closed) {
     say("couldn't report this agent run to autofork.com");
+  }
+
+  if (!ok && agent === "codex" && stdout.includes("subscription_sharing_usage_limit_exceeded")) {
+    throw new AutoforkError(
+      `ChatGPT reached a plan or app limit. Manage usage at ${usage} and rerun the workflow when ready.`,
+    );
   }
 
   return ok;

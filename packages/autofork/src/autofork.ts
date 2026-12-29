@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { chatgpt } from "./cli/chatgpt.ts";
 import { fork } from "./cli/fork.ts";
 import { init } from "./cli/init.ts";
 import { link } from "./cli/link.ts";
@@ -19,6 +20,12 @@ const isCommand = (name: string | undefined): name is keyof typeof commands =>
   name !== undefined && Object.hasOwn(commands, name);
 
 const main = async ([name, ...args]: string[]) => {
+  if (name === "chatgpt") {
+    await chatgpt(process.cwd(), args);
+
+    return;
+  }
+
   if (name === "fork") {
     await fork(process.cwd(), args);
 

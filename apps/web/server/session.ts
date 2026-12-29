@@ -28,13 +28,6 @@ const Session = Schema.Struct({
   user: Schema.optionalKey(User),
   signIn: Schema.optionalKey(SignIn),
   claude: Schema.optionalKey(Schema.Struct({ verifier: Schema.String, state: Schema.String })),
-  chatgpt: Schema.optionalKey(
-    Schema.Struct({
-      id: Schema.String,
-      code: Schema.String,
-      at: Schema.optionalKey(Schema.Number),
-    }),
-  ),
 });
 
 export type Session = typeof Session.Type;

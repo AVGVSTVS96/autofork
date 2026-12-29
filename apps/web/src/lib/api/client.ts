@@ -104,7 +104,7 @@ export const prepared = (payload: {
   preview: boolean;
 }) => Client.query("app", "prepare", { payload });
 
-export const chatgptDevice = Client.query("app", "chatgptStart", {});
+export const chatgptFinish = Client.mutation("app", "chatgptFinish");
 export const claudeSignIn = Client.query("app", "claudeStart", {});
 export const addChange = Client.mutation("app", "addChange");
 export const signOut = Client.mutation("app", "signOut");

@@ -148,6 +148,11 @@ const Body = ({
             <span>
               {fork.agent === "claude" ? <ClaudeIcon /> : <OpenAIIcon />} Runs on{" "}
               {yours ? `your ${plan} plan` : plan}
+              {yours && fork.agent === "chatgpt" ? (
+                <a href="https://chatgpt.com/settings/usage" target="_blank" rel="noreferrer">
+                  Manage usage
+                </a>
+              ) : null}
             </span>
           )}
         </p>

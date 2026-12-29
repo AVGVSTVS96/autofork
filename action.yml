@@ -15,7 +15,7 @@ inputs:
     description: "Where to get a token that can push workflow files, so the sync's agent can bring upstream's changes into the workflows the fork keeps. autofork.com's app gives one. Needs `id-token: write`."
     default: ""
   codex-auth-url:
-    description: "Where to send Codex's sign-in after it refreshes, so the CODEX_AUTH secret stays current. Needs `id-token: write`."
+    description: "Where the runner gets the fork's public key and saves the encrypted CODEX_AUTH after refreshing ChatGPT access. Needs `id-token: write`."
     default: ""
 outputs:
   result:

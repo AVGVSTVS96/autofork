@@ -6,7 +6,7 @@ The app behind [autofork.com](https://autofork.com): name an open source repo an
 "T3 Code, but always show context usage"
    │
    ├─ GitHub        sign in, the fork is made in your account
-   ├─ ChatGPT       Codex's device code, typed on OpenAI's page
+   ├─ ChatGPT       run the command locally and approve autofork in ChatGPT
    │  or Claude     Claude Code's sign-in, paste the code back
    │
    └─ your fork     .autofork/<change>/PATCH.md + the autofork workflow
@@ -14,7 +14,7 @@ The app behind [autofork.com](https://autofork.com): name an open source repo an
                     on your own plan, and rebuilds it when a release breaks it
 ```
 
-The sign-in goes straight into your fork as an Actions secret (`CLAUDE_CODE_OAUTH_TOKEN` or `CODEX_AUTH`). The app stores no tokens: your GitHub session is an encrypted cookie, and settings are read from your fork. Its Convex database keeps linked forks and public forks' agent run history, which anyone can read. When Codex refreshes its sign-in during a run, the workflow sends it back with its GitHub OIDC token and the app writes it to the same secret.
+The sign-in goes straight into your fork as an Actions secret (`CLAUDE_CODE_OAUTH_TOKEN` or `CODEX_AUTH`). The app stores no tokens: your GitHub session is an encrypted cookie, and settings are read from your fork. Its Convex database keeps linked forks and public forks' agent run history, which anyone can read. For [Sign in with ChatGPT](https://developers.openai.com/siwc/token-sharing-open-source/sign-in), the local CLI handles the loopback callback and writes the secret with `gh`. The runner refreshes it directly with OpenAI, encrypts the replacement with GitHub’s repository key and sends the ciphertext to the app with GitHub OIDC. The app still accepts older Codex sessions for existing forks.
 
 The engine is [autofork](https://github.com/AVGVSTVS96/autofork), the GitHub Action every fork runs.
 

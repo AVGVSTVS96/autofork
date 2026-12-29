@@ -25,6 +25,7 @@
     "@autofork/contract": "workspace:*",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
+    "jose": "6.3.1",
     "typescript": "catalog:"
   },
   "engines": {

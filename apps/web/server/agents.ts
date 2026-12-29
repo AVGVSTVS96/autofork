@@ -6,32 +6,26 @@ import * as Schema from "effect/Schema";
 
 import { Problem } from "../shared/api.ts";
 
-const parseJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Unknown));
-
 const post = <A, I>(
   url: string,
   body: Readonly<Record<string, string | number>>,
   schema: Schema.Codec<A, I>,
-  form = false,
 ) =>
   Effect.tryPromise({
     try: async () => {
       const response = await fetch(url, {
         method: "POST",
         headers: {
-          "content-type": form ? "application/x-www-form-urlencoded" : "application/json",
+          "content-type": "application/json",
           "user-agent": "autofork",
         },
-        body: form
-          ? new URLSearchParams(Object.entries(body).map(([key, value]) => [key, String(value)]))
-          : JSON.stringify(body),
+        body: JSON.stringify(body),
       });
 
       const text = await response.text();
 
       return {
         status: response.status,
-        json: Option.isSome(parseJson(text)),
         answer: Schema.decodeUnknownOption(Schema.fromJsonString(schema))(text),
       };
     },
@@ -111,125 +105,4 @@ export const claudeToken = Effect.fn(function* claudeToken(
   }
 
   return answer.value.access_token;
-});
-
-const CODEX_DEVICE_LOGIN = {
-  client: "app_EMoamEEZ73f0CkXaXp7hrann",
-  issuer: "https://auth.openai.com",
-  page: "https://auth.openai.com/codex/device",
-};
-
-const UserCode = Schema.Struct({
-  device_auth_id: Schema.NonEmptyString,
-  user_code: Schema.NonEmptyString,
-});
-
-export const chatgptStart = Effect.gen(function* chatgptStart() {
-  const { status, answer } = yield* post(
-    `${CODEX_DEVICE_LOGIN.issuer}/api/accounts/deviceauth/usercode`,
-    { client_id: CODEX_DEVICE_LOGIN.client },
-    UserCode,
-  );
-
-  if (Option.isNone(answer)) {
-    return yield* new Problem({
-      message: `ChatGPT sign-in isn't available right now (it answered ${status}). Try again in a moment.`,
-    });
-  }
-
-  return {
-    id: answer.value.device_auth_id,
-    code: answer.value.user_code,
-    url: CODEX_DEVICE_LOGIN.page,
-    at: Date.now(),
-  };
-});
-
-const DeviceGrant = Schema.Struct({
-  authorization_code: Schema.NonEmptyString,
-  code_verifier: Schema.NonEmptyString,
-});
-
-const DeviceTokens = Schema.Struct({
-  id_token: Schema.NonEmptyString,
-  access_token: Schema.NonEmptyString,
-  refresh_token: Schema.NonEmptyString,
-});
-
-const decodeAccountId = Schema.decodeUnknownOption(
-  Schema.StringFromBase64Url.pipe(
-    Schema.decodeTo(
-      Schema.fromJsonString(
-        Schema.Struct({
-          "https://api.openai.com/auth": Schema.Struct({ chatgpt_account_id: Schema.String }),
-        }),
-      ),
-    ),
-  ),
-);
-
-const accountId = (idToken: string) =>
-  Option.match(decodeAccountId(idToken.split(".")[1] ?? ""), {
-    onNone: () => null,
-    onSome: (claims) => claims["https://api.openai.com/auth"].chatgpt_account_id,
-  });
-
-const CODEX_GIVES_UP_AFTER = 15 * 60_000;
-
-/* Codex's own client treats 403 and 404 as "not signed in yet":
-   https://github.com/openai/codex/blob/main/codex-rs/login/src/device_code_auth.rs */
-export const chatgptAuth = Effect.fn(function* chatgptAuth(device: {
-  readonly id: string;
-  readonly code: string;
-  readonly at?: number;
-}) {
-  if (device.at !== undefined && Date.now() - device.at > CODEX_GIVES_UP_AFTER) {
-    return yield* new Problem({
-      message: "That ChatGPT code expired. Pick ChatGPT again for a new one.",
-    });
-  }
-
-  const poll = yield* post(
-    `${CODEX_DEVICE_LOGIN.issuer}/api/accounts/deviceauth/token`,
-    { device_auth_id: device.id, user_code: device.code },
-    DeviceGrant,
-  );
-
-  if ((poll.status === 403 || poll.status === 404) && poll.json) {
-    return null;
-  }
-
-  if (poll.status !== 200 || Option.isNone(poll.answer)) {
-    return yield* new Problem({
-      message: `ChatGPT's sign-in answered ${poll.status} instead of a sign-in. Pick ChatGPT again for a new code.`,
-    });
-  }
-
-  const { status, answer } = yield* post(
-    `${CODEX_DEVICE_LOGIN.issuer}/oauth/token`,
-    {
-      grant_type: "authorization_code",
-      code: poll.answer.value.authorization_code,
-      redirect_uri: `${CODEX_DEVICE_LOGIN.issuer}/deviceauth/callback`,
-      client_id: CODEX_DEVICE_LOGIN.client,
-      code_verifier: poll.answer.value.code_verifier,
-    },
-    DeviceTokens,
-    true,
-  );
-
-  if (Option.isNone(answer)) {
-    return yield* new Problem({
-      message: `ChatGPT sign-in didn't finish (it answered ${status}). Start it again for a new code.`,
-    });
-  }
-
-  const { id_token, access_token, refresh_token } = answer.value;
-
-  return JSON.stringify({
-    auth_mode: "chatgpt",
-    OPENAI_API_KEY: null,
-    tokens: { id_token, access_token, refresh_token, account_id: accountId(id_token) },
-    last_refresh: new Date().toISOString(),
-  });
 });

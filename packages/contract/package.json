@@ -7,12 +7,21 @@
       "types": "./src/index.ts",
       "source": "./src/index.ts",
       "default": "./dist/index.js"
+    },
+    "./secret": {
+      "types": "./src/secret.ts",
+      "source": "./src/secret.ts",
+      "default": "./dist/secret.js"
     }
   },
   "scripts": {
     "test": "bun run build && bun test",
     "typecheck": "tsc --noEmit",
-    "build": "bun build src/index.ts --target node --outdir dist"
+    "build": "bun build src/index.ts src/secret.ts --target node --packages external --outdir dist"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.4.0",
+    "tweetnacl": "1.0.3"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

@@ -6,6 +6,7 @@ import { refresh } from "../build/refresh.ts";
 import type { Build } from "../build/types.ts";
 import { verify } from "../build/verify.ts";
 import { cleanup, commit, scratch } from "../build/worktree.ts";
+import { renewIdleSession } from "../chatgpt/session.ts";
 import { readConfig } from "../config/read.ts";
 import type { Fork } from "../config/types.ts";
 import { saveConfig } from "../config/write.ts";
@@ -13,6 +14,7 @@ import { AutoforkError, NoRoomError, WaitError } from "../failure.ts";
 import { DIR } from "../layout.ts";
 import { requireIntent, unbuilt } from "../patches/files.ts";
 import { output, say } from "../platform/action.ts";
+import { claudeToken } from "../platform/env.ts";
 import { git, short } from "../platform/git.ts";
 import { run } from "../platform/process.ts";
 import { baseline, fetchUpstream, syncTarget } from "../upstream/fetch.ts";
@@ -127,6 +129,10 @@ const land = (sync: Sync, built: Built) => {
 
 export const sync = async (root: string, args: string[]) => {
   const config = await readConfig(root);
+
+  if (config.agent === undefined && claudeToken === undefined && config.limits.runs > 0) {
+    await renewIdleSession();
+  }
 
   for (const id of config.patches) {
     requireIntent(root, id);

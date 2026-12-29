@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 
 export const MAX_OUTPUT = 2 ** 30;
 
@@ -14,3 +14,15 @@ export const run = (command: string, args: string[], cwd: string, env?: NodeJS.P
 };
 
 export const installed = (bin: string) => run("sh", ["-c", `command -v ${bin}`], ".").ok;
+
+const OPENERS = new Map<string, string>([
+  ["darwin", "open"],
+  ["win32", "explorer"],
+]);
+
+export const openInBrowser = (page: string) => {
+  spawn(OPENERS.get(process.platform) ?? "xdg-open", [page], { detached: true, stdio: "ignore" })
+    // oxlint-disable-next-line no-empty-function -- the page's address is printed above, so a browser that won't open needs nothing more
+    .on("error", () => {})
+    .unref();
+};

@@ -2,10 +2,12 @@ import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 
+import { resource } from "../chatgpt/oauth.ts";
 import type { Config } from "../config/types.ts";
 import { AutoforkError } from "../failure.ts";
 import {
   anthropicKey,
+  chatgptAuth,
   claudeEntrypoint,
   claudeToken,
   codexHome,
@@ -25,6 +27,11 @@ const NO_UPSTREAM_MCP_SERVERS = "--strict-mcp-config";
 
 const NO_CODEX_CONNECTORS = "--ignore-user-config --disable apps";
 
+const CHATGPT_PROVIDER = [
+  `-c 'model_provider="autofork"'`,
+  `-c 'model_providers.autofork={name="ChatGPT plan",base_url="${resource}",env_key="AUTOFORK_ACCESS_TOKEN",wire_api="responses",requires_openai_auth=false,supports_websockets=false,http_headers={originator="autofork"}}'`,
+].join(" ");
+
 const CLAUDE_SIGNED_OUT =
   "Claude Code isn't signed in, so no agent can run: give the autofork step CLAUDE_CODE_OAUTH_TOKEN (claude setup-token prints one), or CODEX_AUTH for ChatGPT, from the fork's secrets";
 
@@ -36,7 +43,8 @@ const claudeSignedIn = (dir: string) =>
     !/"loggedIn":\s*false/u.test(run("claude", ["auth", "status", "--json"], dir).out.toString()));
 
 const codexSignedIn = () =>
-  claudeToken === undefined && existsSync(path.join(codexDir, "auth.json"));
+  claudeToken === undefined &&
+  (chatgptAuth !== undefined || existsSync(path.join(codexDir, "auth.json")));
 
 export const signedIn = (config: Config, dir: string) =>
   config.agent !== undefined || codexSignedIn() || claudeSignedIn(dir);
@@ -51,7 +59,7 @@ export const agentCommand = (config: Config, dir: string) => {
 
     return {
       agent: "codex",
-      command: `${codex} exec --json --dangerously-bypass-approvals-and-sandbox ${NO_CODEX_CONNECTORS} -`,
+      command: `${codex} exec --json --dangerously-bypass-approvals-and-sandbox ${NO_CODEX_CONNECTORS} ${chatgptAuth === undefined ? "" : CHATGPT_PROVIDER} -`,
     } as const;
   }
 
