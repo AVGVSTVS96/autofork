@@ -82,7 +82,7 @@ const writeWorkflow = (root: string, upstream: string, every: Every | undefined)
   if (existsSync(file)) {
     if (every !== undefined || !KEEPS_ID_TOKEN.test(readFileSync(file, "utf-8"))) {
       say(
-        `Kept your ${OWN_WORKFLOW} as it is: its cron line is the schedule, and spend reporting needs \`id-token: write\` in its permissions.`,
+        `Kept your ${OWN_WORKFLOW} as it is: its cron line is the schedule, and reporting agent runs needs \`id-token: write\` in its permissions.`,
       );
     }
 

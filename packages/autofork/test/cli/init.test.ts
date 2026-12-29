@@ -216,9 +216,8 @@ test("init and fork write the limits, the schedule --every picks, id-token: writ
     "To sync on time, and keep a ChatGPT sign-in working past a week: npx autofork link",
   );
   expect(configOf(mine).limits).toEqual({
-    rebuilds: 10,
-    month: 200,
-    rebuild: 20,
+    runs: 10,
+    minutes: 30,
   });
   const workflow = file(mine, ".github/workflows/autofork.yml");
   expect(workflow).toContain('- cron: "17 * * * *"');

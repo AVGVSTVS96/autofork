@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 // src/cli/fork.ts
-import path13 from "node:path";
+import path12 from "node:path";
 
 // src/failure.ts
 class AutoforkError extends Error {
@@ -212,8 +212,8 @@ to <id>.patch, the diff. https://github.com/AVGVSTVS96/autofork
 `;
 
 // src/cli/setup.ts
-import { existsSync as existsSync9, mkdirSync as mkdirSync3, readFileSync as readFileSync6, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
-import path12 from "node:path";
+import { existsSync as existsSync10, mkdirSync as mkdirSync3, readFileSync as readFileSync7, rmSync as rmSync5, writeFileSync as writeFileSync6 } from "node:fs";
+import path11 from "node:path";
 
 // ../contract/src/schedule.ts
 var EVERY = {
@@ -223,7 +223,8 @@ var EVERY = {
   "1d": "17 6 * * *"
 };
 var isEvery = (value) => Object.hasOwn(EVERY, value);
-var LIMITS = { rebuilds: 10, month: 200, rebuild: 20 };
+var LIMITS = { runs: 10, minutes: 30 };
+var validLimit = (key, value) => typeof value === "number" && Number.isSafeInteger(value) && (key === "runs" && value >= 0 || key === "minutes" && value >= 1 && value <= Math.floor(2147483647 / 60000));
 // ../contract/src/workflow.ts
 var workflow = ({ branch, cron, site, workflowTokens }) => `name: autofork
 
@@ -374,137 +375,52 @@ var syncTarget = (root, config, base, candidate) => {
 };
 
 // src/ledger/ledger.ts
-import { renameSync, writeFileSync as writeFileSync2 } from "node:fs";
-
-// src/platform/files.ts
-import { readFileSync } from "node:fs";
-var readText = (file) => {
-  try {
-    return readFileSync(file, "utf-8");
-  } catch {
-    return "";
+import { existsSync, readFileSync, renameSync, writeFileSync as writeFileSync2 } from "node:fs";
+var tally = (dir) => {
+  const file = ledgerPath ?? `${dir}-ledger.json`;
+  const month = new Date().toISOString().slice(0, 7);
+  if (!existsSync(file)) {
+    return { file, month, runs: 0 };
   }
-};
-
-// src/ledger/site.ts
-var STALE_CONNECTION = Symbol("a connection the server closed while an agent ran");
-var TIMEOUT = 1e4;
-var isMinted = (value) => has(value, "value", isText);
-var send = async ({ url, token }, route, body) => {
-  const minted = await fetch(`${url}&audience=${OIDC_AUDIENCE}`, {
-    headers: { authorization: `Bearer ${token}` },
-    signal: AbortSignal.timeout(TIMEOUT)
-  });
-  const answer = await readBody(minted, isMinted);
-  return minted.ok && answer !== undefined ? await fetch(`${site}/api/${route}`, {
-    method: body ? "POST" : "GET",
-    headers: { authorization: `Bearer ${answer.value}`, "content-type": "application/json" },
-    body: body && JSON.stringify(body),
-    signal: AbortSignal.timeout(TIMEOUT)
-  }) : undefined;
-};
-var attempt = async (credentials, route, body) => {
-  try {
-    return await send(credentials, route, body);
-  } catch (error) {
-    return error instanceof Error && error.name === "TimeoutError" ? undefined : STALE_CONNECTION;
+  const saved = parseJson(readFileSync(file, "utf-8"), isObject);
+  if (has(saved, "month", isText)) {
+    if (saved.month !== month) {
+      return { file, month, runs: 0 };
+    }
+    if (has(saved, "runs", isNumber) && Number.isSafeInteger(saved.runs) && saved.runs >= 0) {
+      return { file, month, runs: saved.runs };
+    }
+    if (has(saved, "rebuilds", Array.isArray)) {
+      return { file, month, runs: saved.rebuilds.length };
+    }
   }
+  throw new AutoforkError(`Cannot read the agent run count in ${file}`);
 };
-var reportsToSite = oidc !== undefined;
-var callSite = async (route, body) => {
-  const first = oidc === undefined ? undefined : await attempt(oidc, route, body);
-  const answer = first === STALE_CONNECTION && oidc !== undefined ? await attempt(oidc, route, body) : first;
-  return answer === STALE_CONNECTION ? undefined : answer;
-};
-
-// src/ledger/ledger.ts
-var isTallied = (value) => has(value, "cost", isNumber);
-var isRows = (value) => Array.isArray(value);
-var thisMonth = () => new Date().toISOString().slice(0, 7);
-var ledger = {
-  file: "",
-  month: "",
-  rebuilds: []
-};
-var usd = (amount) => `$${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
-var openLedger = (file) => {
-  const month = thisMonth();
-  const saved = parseJson(readText(file), isObject);
-  const rows = has(saved, "month", (value) => value === month) && has(saved, "rebuilds", isRows) ? saved.rebuilds : [];
-  ledger = { file, month, rebuilds: rows.filter((row) => isTallied(row)) };
-};
-var current = () => {
-  if (ledger.month !== thisMonth()) {
-    openLedger(ledger.file);
-  }
-  return ledger;
-};
-var rebuildsOf = (patch) => current().rebuilds.filter((row) => has(row, "patch", (value) => value === patch)).length;
-var saveLedger = () => {
-  const { file, ...kept } = ledger;
-  if (file === "") {
-    return;
-  }
-  try {
-    writeFileSync2(`${file}.tmp`, `${JSON.stringify(kept, null, 2)}
-`);
-    renameSync(`${file}.tmp`, file);
-  } catch (error) {
-    say(`couldn't write the spend tally to ${file}: ${messageOf(error)}`);
-  }
-};
-var startRebuild = (row) => {
-  ledger.rebuilds.push(row);
-  saveLedger();
+var startRun = (dir) => {
+  const { file, month, runs } = tally(dir);
+  writeFileSync2(`${file}.tmp`, JSON.stringify({ month, runs: runs + 1 }));
+  renameSync(`${file}.tmp`, file);
   output({ ledger: "changed" });
-};
-var finishRebuild = (row, status, cost) => {
-  row.status = status;
-  if (cost !== undefined) {
-    row.cost = cost;
-  }
-  saveLedger();
-};
-var siteTotals = async () => {
-  const answer = await callSite("ledger");
-  const remote = answer?.status === 200 ? await readBody(answer, isObject) : undefined;
-  if (reportsToSite && remote === undefined) {
-    say("couldn't read this month's spend from autofork.com, so only this fork's own count is used");
-  }
-  return {
-    rebuilds: has(remote, "rebuilds", isNumber) ? remote.rebuilds : 0,
-    spent: has(remote, "spent", isNumber) ? remote.spent : 0
-  };
 };
 var nextMonth = () => {
   const next = new Date;
   next.setUTCMonth(next.getUTCMonth() + 1, 1);
   return next.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
 };
-var shortfall = async (limits, count = 1) => {
-  const { rebuilds: rows } = current();
-  const remote = await siteTotals();
-  const rebuilds = Math.max(rows.length, remote.rebuilds);
-  const spent = Math.max(rows.reduce((sum, row) => sum + row.cost, 0), remote.spent);
-  const cost = count * limits.rebuild;
-  if (rebuilds + count <= limits.rebuilds && spent + cost <= limits.month) {
+var shortfall = (dir, limits, count = 1) => {
+  const { runs } = tally(dir);
+  if (runs + count <= limits.runs) {
     return;
   }
-  const some = count === 1 ? "a rebuild" : `${count} rebuilds`;
-  const over = (used, paid) => [
-    used + count > limits.rebuilds ? "rebuilds" : undefined,
-    paid + cost > limits.month ? "month" : undefined
-  ].filter((key) => key !== undefined);
-  const never = over(0, 0);
-  const keys = never.length > 0 ? never : over(rebuilds, spent);
-  const why = keys.map((key) => key === "rebuilds" ? `${some} won't fit in this month's ${limits.rebuilds} (${rebuilds} used)` : `${some} may cost ${usd(cost)} and ${usd(Math.max(0, limits.month - spent))} of this month's ${usd(limits.month)} is left`).join(", and ");
-  const raise = `raise ${keys.map((key) => `"${key}"`).join(" and ")} in "limits" in ${DIR}/config.json`;
-  const when = never.length > 0 ? `It needs you to ${raise}.` : `It runs ${nextMonth()} 1 (UTC), or ${raise}.`;
+  const some = count === 1 ? "an agent run" : `${count} agent runs`;
+  const why = `${some} won't fit in this month's ${limits.runs} (${runs} used)`;
+  const raise = `raise "runs" in "limits" in ${DIR}/config.json`;
+  const when = count > limits.runs ? `It needs you to ${raise}.` : `It runs ${nextMonth()} 1 (UTC), or ${raise}.`;
   return { why, full: `${why}. ${when}` };
 };
 
 // src/patches/apply.ts
-import { existsSync } from "node:fs";
+import { existsSync as existsSync2 } from "node:fs";
 import path3 from "node:path";
 var touched = (dir, file, config) => run("git", ["apply", "--numstat", "-z", ...skipGenerated(config), file], dir).out.toString().split("\x00").filter(Boolean).map((line) => line.split("\t")[2] ?? "");
 var apply = (dir, file, config) => {
@@ -514,7 +430,7 @@ var apply = (dir, file, config) => {
   reset(dir);
   return false;
 };
-var alreadyDeleted = (dir, file, only) => !existsSync(path3.join(dir, file)) && run("git", ["apply", "--reverse", "--check", ...only], dir).ok;
+var alreadyDeleted = (dir, file, only) => !existsSync2(path3.join(dir, file)) && run("git", ["apply", "--reverse", "--check", ...only], dir).ok;
 var merge = (dir, patch, config) => {
   const left = { conflicted: [], rejected: [], missed: [], gone: [] };
   for (const file of touched(dir, patch, config)) {
@@ -530,7 +446,7 @@ var merge = (dir, patch, config) => {
       left.conflicted.push(file);
     } else if (run("git", ["apply", "--reject", ...only], dir).ok) {
       continue;
-    } else if (existsSync(path3.join(dir, `${file}.rej`))) {
+    } else if (existsSync2(path3.join(dir, `${file}.rej`))) {
       left.rejected.push(file);
     } else if (alreadyDeleted(dir, file, only)) {
       left.gone.push(file);
@@ -557,11 +473,23 @@ var unfinished = ({ conflicted, rejected, missed, gone }, to, from) => {
 };
 
 // src/patches/files.ts
-import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3 } from "node:fs";
+
+// src/platform/files.ts
+import { readFileSync as readFileSync2 } from "node:fs";
+var readText = (file) => {
+  try {
+    return readFileSync2(file, "utf-8");
+  } catch {
+    return "";
+  }
+};
+
+// src/patches/files.ts
 var PATCH_ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 var unbuilt = (dir, id) => {
   const file = patchFile(dir, id);
-  return !existsSync2(file) || readFileSync2(file).length === 0;
+  return !existsSync3(file) || readFileSync3(file).length === 0;
 };
 var requireIntent = (root, id) => {
   if (readText(patchDoc(root, id)).trim() === "") {
@@ -570,15 +498,47 @@ var requireIntent = (root, id) => {
 };
 
 // src/build/heal.ts
-import { existsSync as existsSync5, readFileSync as readFileSync4, rmSync as rmSync4 } from "node:fs";
-import path8 from "node:path";
+import { existsSync as existsSync6, readFileSync as readFileSync5, rmSync as rmSync4 } from "node:fs";
+import path7 from "node:path";
 
 // src/agent/run.ts
-import { spawnSync as spawnSync2 } from "node:child_process";
-import { closeSync, openSync, readFileSync as readFileSync3, rmSync as rmSync2 } from "node:fs";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { closeSync, openSync, readFileSync as readFileSync4, rmSync as rmSync2 } from "node:fs";
+
+// src/ledger/site.ts
+var STALE_CONNECTION = Symbol("a connection the server closed while an agent ran");
+var TIMEOUT = 1e4;
+var isMinted = (value) => has(value, "value", isText);
+var send = async ({ url, token }, route, body) => {
+  const minted = await fetch(`${url}&audience=${OIDC_AUDIENCE}`, {
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(TIMEOUT)
+  });
+  const answer = await readBody(minted, isMinted);
+  return minted.ok && answer !== undefined ? await fetch(`${site}/api/${route}`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${answer.value}`, "content-type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(TIMEOUT)
+  }) : undefined;
+};
+var attempt = async (credentials, route, body) => {
+  try {
+    return await send(credentials, route, body);
+  } catch (error) {
+    return error instanceof Error && error.name === "TimeoutError" ? undefined : STALE_CONNECTION;
+  }
+};
+var reportsToSite = oidc !== undefined;
+var callSite = async (route, body) => {
+  const first = oidc === undefined ? undefined : await attempt(oidc, route, body);
+  const answer = first === STALE_CONNECTION && oidc !== undefined ? await attempt(oidc, route, body) : first;
+  return answer === STALE_CONNECTION ? undefined : answer;
+};
 
 // src/agent/command.ts
-import { existsSync as existsSync3 } from "node:fs";
+import { existsSync as existsSync4 } from "node:fs";
 import { homedir } from "node:os";
 import path4 from "node:path";
 var runLabel = insideClaudeCode ? "autofork" : claudeEntrypoint ?? "autofork";
@@ -588,9 +548,9 @@ var NO_UPSTREAM_MCP_SERVERS = "--strict-mcp-config";
 var NO_CODEX_CONNECTORS = "--ignore-user-config --disable apps";
 var CLAUDE_SIGNED_OUT = "Claude Code isn't signed in, so no agent can run: give the autofork step CLAUDE_CODE_OAUTH_TOKEN (claude setup-token prints one), or CODEX_AUTH for ChatGPT, from the fork's secrets";
 var claudeSignedIn = (dir) => claudeToken !== undefined || anthropicKey !== undefined || !onGithubRunner || installed("claude") && !/"loggedIn":\s*false/u.test(run("claude", ["auth", "status", "--json"], dir).out.toString());
-var codexSignedIn = () => claudeToken === undefined && existsSync3(path4.join(codexDir, "auth.json"));
+var codexSignedIn = () => claudeToken === undefined && existsSync4(path4.join(codexDir, "auth.json"));
 var signedIn = (config, dir) => config.agent !== undefined || codexSignedIn() || claudeSignedIn(dir);
-var agentCommand = (config, cap, dir) => {
+var agentCommand = (config, dir) => {
   if (config.agent !== undefined) {
     return { agent: "custom", command: config.agent };
   }
@@ -607,46 +567,26 @@ var agentCommand = (config, cap, dir) => {
   const claude = installed("claude") ? "claude" : "npx -y @anthropic-ai/claude-code";
   return {
     agent: "claude",
-    command: `${claude} -p --dangerously-skip-permissions --output-format json --max-budget-usd ${cap} --tools ${REBUILD_TOOLS} ${NO_UPSTREAM_MCP_SERVERS}`
+    command: `${claude} -p --dangerously-skip-permissions --output-format json --tools ${REBUILD_TOOLS} ${NO_UPSTREAM_MCP_SERVERS}`
   };
 };
 
-// src/agent/spend.ts
-import { readdirSync } from "node:fs";
-import path5 from "node:path";
-var spendOf = (cost, model) => {
-  const spend = {};
-  if (cost !== undefined) {
-    spend.cost = cost;
-  }
-  if (model !== undefined) {
-    spend.model = model;
-  }
-  return spend;
-};
-var CODEX_MODEL = /"model":"(?<model>[^"]+)"/u;
-var PRICES_URL = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json";
+// src/agent/output.ts
 var isList = (value) => Array.isArray(value);
 var isResult = (value) => has(value, "type", (type) => type === "result");
-var isCount = (value) => value === undefined || isNumber(value);
-var isModelCost = (value) => has(value, "costUSD", isCount);
-var isModelUsage = (value) => isObject(value) && Object.values(value).every((cost) => isModelCost(cost));
-var isRate = (value) => value === undefined || value === null || isNumber(value);
-var isPrice = (value) => has(value, "input_cost_per_token", isRate) && has(value, "cache_read_input_token_cost", isRate) && has(value, "cache_creation_input_token_cost", isRate) && has(value, "output_cost_per_token", isRate);
-var isUsage = (value) => has(value, "input_tokens", isCount) && has(value, "cached_input_tokens", isCount) && has(value, "cache_write_input_tokens", isCount) && has(value, "output_tokens", isCount);
 var isEvent = (value, type) => has(value, "type", (found) => found === type);
-var claudeSpend = (out) => {
+var claudeText = (out) => {
   let parsed;
   try {
     parsed = JSON.parse(out.toString().trim().split(`
 `).at(-1) ?? "");
   } catch {
     process.stderr.write(out);
-    return {};
+    return;
   }
   const report = isList(parsed) ? parsed.findLast((message) => isResult(message)) : parsed;
   if (!isObject(report)) {
-    return {};
+    return;
   }
   const said = [
     has(report, "result", isText) ? report.result : undefined,
@@ -657,12 +597,8 @@ var claudeSpend = (out) => {
       say(line);
     }
   }
-  const models = has(report, "modelUsage", isModelUsage) ? Object.entries(report.modelUsage) : [];
-  return spendOf(has(report, "total_cost_usd", isNumber) ? report.total_cost_usd : undefined, models.toSorted(([, a], [, b]) => (b.costUSD ?? 0) - (a.costUSD ?? 0))[0]?.[0]);
 };
-var readCodexEvents = (out) => {
-  let thread;
-  let usage;
+var codexText = (out) => {
   for (const line of out.toString().split(`
 `)) {
     let event;
@@ -674,9 +610,6 @@ var readCodexEvents = (out) => {
       }
       continue;
     }
-    if (isEvent(event, "thread.started") && has(event, "thread_id", isText)) {
-      thread = event.thread_id;
-    }
     const said = isEvent(event, "item.completed") ? has(event, "item", (item) => has(item, "text", isText)) && event.item.text : has(event, "message", isText) && event.message;
     if (isText(said)) {
       say(said);
@@ -684,77 +617,16 @@ var readCodexEvents = (out) => {
     if (isEvent(event, "turn.failed") && has(event, "error", (failure) => has(failure, "message", isFilled))) {
       say(event.error.message);
     }
-    if (isEvent(event, "turn.completed")) {
-      usage = has(event, "usage", isUsage) ? event.usage : undefined;
-    }
   }
-  return { thread, usage };
-};
-var sessionFiles = (sessions) => {
-  try {
-    return readdirSync(sessions, { recursive: true, encoding: "utf-8" });
-  } catch {
-    return [];
-  }
-};
-var modelFromCodexSession = (thread) => {
-  const sessions = path5.join(codexDir, "sessions");
-  const rollout = sessionFiles(sessions).find((name) => name.endsWith(`${thread}.jsonl`));
-  return rollout === undefined ? undefined : CODEX_MODEL.exec(readText(path5.join(sessions, rollout)))?.groups?.model;
-};
-var table;
-var fetchPrices = async () => {
-  const response = await fetch(PRICES_URL, { signal: AbortSignal.timeout(30000) });
-  return response.ok ? await readBody(response, isObject) : undefined;
-};
-var prices = async (model) => {
-  table ??= fetchPrices();
-  let rates;
-  try {
-    rates = await table;
-  } catch {
-    table = undefined;
-  }
-  if (has(rates, model, isPrice)) {
-    return rates[model];
-  }
-  return has(rates, `openai/${model}`, isPrice) ? rates[`openai/${model}`] : undefined;
-};
-var costOf = (usage, price) => {
-  const input = usage.input_tokens ?? 0;
-  const cached = usage.cached_input_tokens ?? 0;
-  const written = usage.cache_write_input_tokens ?? 0;
-  const inputRate = Number(price.input_cost_per_token);
-  return (input - cached - written) * inputRate + cached * (price.cache_read_input_token_cost ?? inputRate) + written * (price.cache_creation_input_token_cost ?? inputRate) + (usage.output_tokens ?? 0) * Number(price.output_cost_per_token);
-};
-var codexSpend = async (out) => {
-  const { thread, usage } = readCodexEvents(out);
-  if (usage === undefined || !Object.values(usage).some((count) => isNumber(count) && count > 0)) {
-    return {};
-  }
-  const model = thread === undefined ? undefined : modelFromCodexSession(thread);
-  const price = model === undefined ? undefined : await prices(model);
-  if (price === undefined || !((price.input_cost_per_token ?? 0) > 0)) {
-    say(`couldn't price ${model ?? "Codex's model"}, so this rebuild counts at its cap`);
-    return spendOf(undefined, model);
-  }
-  const cost = costOf(usage, price);
-  return spendOf(Number.isFinite(cost) ? cost : undefined, model);
 };
 
 // src/agent/run.ts
-var spenders = {
-  claude: claudeSpend,
-  codex: codexSpend,
-  custom: () => ({})
+var readers = {
+  claude: claudeText,
+  codex: codexText
 };
 var openRow = async (row) => {
-  startRebuild(row);
-  const opened = await callSite("ledger", {
-    patch: row.patch,
-    agent: row.agent,
-    cap: row.cap
-  });
+  const opened = await callSite("ledger", row);
   if (opened?.status === 403) {
     const refused = await readBody(opened, (value) => has(value, "error", isText));
     say(`autofork.com didn't record this rebuild: ${refused?.error ?? "refused"}`);
@@ -763,46 +635,76 @@ var openRow = async (row) => {
   const answer = opened?.status === 201 ? await readBody(opened, (value) => has(value, "id", isText)) : undefined;
   return { id: answer?.id, refused: false };
 };
-var printedBy = (dir, agent, command, prompt, env) => {
+var execute = async (dir, agent, command, prompt, env, timeout) => {
   const printed = `${dir}-agent.out`;
   const out = openSync(printed, "w");
-  const result = spawnSync2("sh", ["-c", command], {
-    cwd: dir,
-    env: { ...env, CLAUDE_CODE_ENTRYPOINT: runLabel },
-    input: prompt,
-    stdio: ["pipe", agent === "custom" ? "inherit" : out, "inherit"]
-  });
-  closeSync(out);
-  const stdout = readFileSync3(printed);
-  rmSync2(printed);
-  return { ok: result.status === 0, stdout };
+  try {
+    const child = spawn("sh", ["-c", command], {
+      cwd: dir,
+      env: { ...env, CLAUDE_CODE_ENTRYPOINT: runLabel },
+      detached: true,
+      stdio: ["pipe", agent === "custom" ? "inherit" : out, "inherit"]
+    });
+    let timedOut = false;
+    const stop = () => {
+      if (child.pid !== undefined) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch (error) {
+          if (!has(error, "code", isText) || error.code !== "ESRCH") {
+            throw error;
+          }
+        }
+      }
+    };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeout);
+    try {
+      child.stdin?.on("error", (error) => {
+        if (error.code !== "EPIPE") {
+          say(error.message);
+        }
+      });
+      child.stdin?.end(prompt);
+      await once(child, "exit");
+      const ok = child.exitCode === 0;
+      return { ok: ok && !timedOut, stdout: readFileSync4(printed), timedOut };
+    } finally {
+      clearTimeout(timer);
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+    }
+  } finally {
+    closeSync(out);
+    rmSync2(printed, { force: true });
+  }
 };
 var runAgent = async (config, dir, what, prompt, env = process.env) => {
   const { limits } = config;
-  const short = await shortfall(limits);
+  const short = shortfall(dir, limits);
   if (short !== undefined) {
     throw new NoRoomError(`${what} waits: ${short.full}`, short.why);
   }
-  const { agent, command } = agentCommand(config, limits.rebuild, dir);
-  const row = {
-    patch: what,
-    agent,
-    cap: limits.rebuild,
-    cost: limits.rebuild,
-    status: "running",
-    at: new Date().toISOString()
-  };
-  const { id, refused } = await openRow(row);
-  const { ok, stdout } = printedBy(dir, agent, command, prompt, env);
-  const spend = await spenders[agent](stdout);
+  const { agent, command } = agentCommand(config, dir);
+  startRun(dir);
+  const { id, refused } = await openRow({ patch: what, agent });
+  const { ok, stdout, timedOut } = await execute(dir, agent, command, prompt, env, limits.minutes * 60000);
+  if (timedOut) {
+    say(`${what} stopped after ${limits.minutes} minutes`);
+  }
+  if (agent !== "custom") {
+    readers[agent](stdout);
+  }
   const status = ok ? "done" : "stopped";
-  finishRebuild(row, status, spend.cost);
-  const answer = id === undefined ? undefined : await callSite("ledger/close", { id, status, ...spend });
+  const answer = id === undefined ? undefined : await callSite("ledger/close", { id, status });
   const closed = answer?.ok === true;
   if (reportsToSite && !refused && !closed) {
-    say("couldn't report this rebuild's cost to autofork.com");
+    say("couldn't report this agent run to autofork.com");
   }
-  say(`${what} cost ${spend.cost === undefined ? `up to ${usd(row.cap)}` : usd(spend.cost)}`);
   return ok;
 };
 
@@ -810,20 +712,20 @@ var runAgent = async (config, dir, what, prompt, env = process.env) => {
 var CHECKS = ["setup", "verify"];
 
 // src/build/checks.ts
-import { spawnSync as spawnSync3 } from "node:child_process";
+import { spawnSync as spawnSync2 } from "node:child_process";
 import { writeFileSync as writeFileSync3 } from "node:fs";
-import path7 from "node:path";
+import path6 from "node:path";
 
 // src/build/worktree.ts
 import { createHash } from "node:crypto";
-import { cpSync as cpSync2, existsSync as existsSync4, rmSync as rmSync3 } from "node:fs";
+import { cpSync as cpSync2, existsSync as existsSync5, rmSync as rmSync3 } from "node:fs";
 import { homedir as homedir2 } from "node:os";
-import path6 from "node:path";
+import path5 from "node:path";
 var KEPT_IN_DIR = /\.(?:patch|md|json)$|\/\.gitignore$/u;
 var scratch = (root) => {
-  const parent = scratchParent ?? path6.join(homedir2(), ".cache");
+  const parent = scratchParent ?? path5.join(homedir2(), ".cache");
   const hash = createHash("sha256").update(root).digest("hex").slice(0, 8);
-  return path6.join(parent, "autofork", `${path6.basename(root)}-${hash}`);
+  return path5.join(parent, "autofork", `${path5.basename(root)}-${hash}`);
 };
 var worktree = (root, base) => {
   const dir = scratch(root);
@@ -832,9 +734,9 @@ var worktree = (root, base) => {
   git(root, "worktree", "prune");
   git(root, "worktree", "add", "--detach", "--quiet", dir, base);
   for (const control of CONTROL) {
-    rmSync3(path6.join(dir, control), { recursive: true, force: true });
-    if (existsSync4(path6.join(root, control))) {
-      cpSync2(path6.join(root, control), path6.join(dir, control), { recursive: true });
+    rmSync3(path5.join(dir, control), { recursive: true, force: true });
+    if (existsSync5(path5.join(root, control))) {
+      cpSync2(path5.join(root, control), path5.join(dir, control), { recursive: true });
     }
   }
   return dir;
@@ -864,7 +766,7 @@ var restoreControl = (dir, base) => {
 
 // src/build/checks.ts
 var runCheck = (build, check, command) => {
-  const result = spawnSync3("sh", ["-c", `exec 2>&1
+  const result = spawnSync2("sh", ["-c", `exec 2>&1
 ${command}`], {
     cwd: build.dir,
     stdio: ["inherit", "pipe", "inherit"],
@@ -890,7 +792,7 @@ var generatedChanges = (config, dir) => {
   if (diff.length === 0) {
     return;
   }
-  const file = path7.join(gitDir(dir), "autofork-generated.patch");
+  const file = path6.join(gitDir(dir), "autofork-generated.patch");
   writeFileSync3(file, diff);
   return file;
 };
@@ -935,7 +837,7 @@ var failureAt = (config, build, step) => {
 var SYNCING = (upstream) => `You are keeping a patched fork of ${upstream} in sync. The fork is upstream plus a stack of patches, each one described in ${DIR}/<id>/PATCH.md.`;
 var pickChecks = ({ setup }, source) => `This fork has no check yet. From upstream's CI (\`git show ${source}:.github/workflows\`), write ${DIR}/config.json's ${setup === undefined ? `"setup", which installs dependencies, and "verify", which checks a build, each one \`sh -c\` command. A sync runs them on a fresh machine and puts the checkout back as git has it after \`setup\`, so \`setup\` installs all \`verify\` needs, outside the checkout or where git ignores it. Both have to pass on upstream alone too, or the sync drops them.` : `"verify", which checks a build, as one \`sh -c\` command. A sync runs it on a fresh machine after \`${setup}\`, so it can use only what that installs. It has to pass on upstream alone too, or the sync drops it.`}`;
 var runChecks = ({ setup, verify }, after) => `Run upstream's own checks for the code you touched, and ${verify === undefined ? "your `verify`" : `\`${verify}\``}, which the sync has to pass.${setup === undefined ? "" : ` Dependencies are installed: \`${setup}\` ran here, so run it again if you change them.`} Fix what your change breaks.${after.length > 0 ? ` Patches after this one aren't applied yet: ${after.join(", ")}. Each goes on top of yours, so leave its intent to it.` : ""}`;
-var healPrompt = (config, build, id, broken, rebuilt) => {
+var healPrompt = (config, build, id, broken) => {
   const index = config.patches.indexOf(id);
   const before = config.patches.slice(0, index);
   const after = config.patches.slice(index + 1).filter((later) => !build.upstreamHas.has(later));
@@ -950,7 +852,7 @@ var healPrompt = (config, build, id, broken, rebuilt) => {
   ];
   return `${SYNCING(config.upstream)}
 
-This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}${rebuilt > 0 ? ` This patch has already been rebuilt ${rebuilt} time${rebuilt === 1 ? "" : "s"} this month.` : ""}
+This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}
 
 ${steps.map((step, number) => `${number + 1}. ${step}`).join(`
 `)}
@@ -1034,7 +936,7 @@ var keepHeal = (config, build, healing) => {
   const { id, step, left, rejects, before, fresh } = healing;
   const doing = fresh ? "building" : "healing";
   git(build.dir, "reset", "--soft", "--quiet", step);
-  const removed = !existsSync5(patchDoc(build.dir, id));
+  const removed = !existsSync6(patchDoc(build.dir, id));
   const written = checksIn(build.dir);
   restoreControl(build.dir, step);
   if (removed) {
@@ -1044,8 +946,8 @@ var keepHeal = (config, build, healing) => {
     return;
   }
   const marked = (left?.conflicted ?? []).filter((file) => {
-    const conflicted = path8.join(build.dir, file);
-    return existsSync5(conflicted) && CONFLICT_MARKER.test(readFileSync4(conflicted, "utf8"));
+    const conflicted = path7.join(build.dir, file);
+    return existsSync6(conflicted) && CONFLICT_MARKER.test(readFileSync5(conflicted, "utf8"));
   });
   if (marked.length > 0) {
     throw new AutoforkError(`the agent left conflict markers in ${marked.join(", ")} while ${doing} ${id}`);
@@ -1068,7 +970,7 @@ var heal = async (config, build, id, broken, patch) => {
     before: workingTree(build.dir, rejects),
     fresh: unbuilt(build.dir, id)
   };
-  const prompt = healPrompt(config, build, id, broken + (left === undefined ? "" : unfinished(left, build.source, patch?.from)), rebuildsOf(id));
+  const prompt = healPrompt(config, build, id, broken + (left === undefined ? "" : unfinished(left, build.source, patch?.from)));
   const doing = healing.fresh ? "building" : "healing";
   say(`${doing} ${id}`);
   try {
@@ -1078,18 +980,18 @@ var heal = async (config, build, id, broken, patch) => {
     keepHeal(config, build, healing);
   } finally {
     for (const file of rejects) {
-      rmSync4(path8.join(build.dir, file), { force: true });
+      rmSync4(path7.join(build.dir, file), { force: true });
     }
   }
 };
 
 // src/build/fix.ts
-import { existsSync as existsSync6 } from "node:fs";
-import path9 from "node:path";
+import { existsSync as existsSync7 } from "node:fs";
+import path8 from "node:path";
 
 // src/patches/id.ts
-import { spawnSync as spawnSync4 } from "node:child_process";
-var patchId = (config, dir, from, to) => spawnSync4("git", ["patch-id", "--stable"], {
+import { spawnSync as spawnSync3 } from "node:child_process";
+var patchId = (config, dir, from, to) => spawnSync3("git", ["patch-id", "--stable"], {
   cwd: dir,
   input: gitBytes(dir, "diff-tree", "-p", "-U0", "--binary", from, to, "--", ...sourcePaths(config))
 }).stdout.toString().split(" ")[0] ?? "";
@@ -1103,7 +1005,7 @@ var justRebuiltFails = (config, build, ids, alone) => {
 var removeWhatUpstreamHas = (build, ids) => {
   const removing = new Set;
   for (const id of ids) {
-    if (!existsSync6(patchDoc(build.dir, id)) && !build.upstreamHas.has(id)) {
+    if (!existsSync7(patchDoc(build.dir, id)) && !build.upstreamHas.has(id)) {
       build.upstreamHas.set(id, "upstream already matches its intent");
       build.healed.delete(id);
       removing.add(id);
@@ -1113,7 +1015,7 @@ var removeWhatUpstreamHas = (build, ids) => {
 };
 var requireOneCommitPerPatch = (build, ids, check) => {
   const base = build.steps[0];
-  const rebasing = ["rebase-merge", "rebase-apply"].some((state) => existsSync6(path9.resolve(build.dir, git(build.dir, "rev-parse", "--git-path", state))));
+  const rebasing = ["rebase-merge", "rebase-apply"].some((state) => existsSync7(path8.resolve(build.dir, git(build.dir, "rev-parse", "--git-path", state))));
   if (rebasing) {
     throw new AutoforkError(`the agent left a rebase unfinished while fixing ${check}`);
   }
@@ -1250,7 +1152,7 @@ var verify = async (config, build, from) => {
 };
 
 // src/build/build.ts
-var fitsUpFront = async (config, build, buildNew) => {
+var fitsUpFront = (config, build, buildNew) => {
   const broken = config.patches.filter((id) => {
     if (unbuilt(build.dir, id)) {
       return buildNew;
@@ -1263,7 +1165,7 @@ var fitsUpFront = async (config, build, buildNew) => {
   });
   reset(build.dir, build.steps[0]);
   git(build.dir, "clean", "-fdxq");
-  const short = broken.length > 0 ? await shortfall(config.limits, broken.length) : undefined;
+  const short = broken.length > 0 ? shortfall(build.dir, config.limits, broken.length) : undefined;
   if (short !== undefined) {
     throw new NoRoomError(`${broken.join(", ")} wait${broken.length === 1 ? "s" : ""}: ${short.full}`);
   }
@@ -1300,7 +1202,7 @@ var build = async (root, config, base, options) => {
     upstreamHas: new Map
   };
   if (options.healFrom !== undefined) {
-    await fitsUpFront(config, built, options.buildNew === true);
+    fitsUpFront(config, built, options.buildNew === true);
   }
   let folded;
   for (const id of config.patches) {
@@ -1324,11 +1226,11 @@ var compare = async (root, config, against, base = baseline(root)) => {
 };
 
 // src/config/write.ts
-import { existsSync as existsSync7, mkdirSync, readFileSync as readFileSync5, writeFileSync as writeFileSync4 } from "node:fs";
-import path10 from "node:path";
+import { existsSync as existsSync8, mkdirSync, readFileSync as readFileSync6, writeFileSync as writeFileSync4 } from "node:fs";
+import path9 from "node:path";
 var keepPatches = (dir) => {
-  const file = path10.join(dir, DIR, ".gitignore");
-  if (!existsSync7(file)) {
+  const file = path9.join(dir, DIR, ".gitignore");
+  if (!existsSync8(file)) {
     writeFileSync4(file, `!*.patch
 !*.md
 !*.json
@@ -1336,13 +1238,13 @@ var keepPatches = (dir) => {
   }
 };
 var writeConfig = (dir, { upstream, follow, setup, generated, verify, agent, green, limits }) => {
-  mkdirSync(path10.join(dir, DIR), { recursive: true });
+  mkdirSync(path9.join(dir, DIR), { recursive: true });
   writeFileSync4(configFile(dir), `${JSON.stringify({ upstream, follow, setup, generated, verify, agent, green, limits }, null, 2)}
 `);
   keepPatches(dir);
 };
 var saveConfig = (target, { follow, picked }) => {
-  const saved = parseJson(readFileSync5(configFile(target), "utf-8"), isObject);
+  const saved = parseJson(readFileSync6(configFile(target), "utf-8"), isObject);
   if (saved === undefined) {
     throw new AutoforkError(`${DIR}/config.json isn't valid JSON`);
   }
@@ -1354,21 +1256,21 @@ var saveConfig = (target, { follow, picked }) => {
 };
 
 // src/patches/note.ts
-import { existsSync as existsSync8, mkdirSync as mkdirSync2, writeFileSync as writeFileSync5 } from "node:fs";
-import path11 from "node:path";
+import { existsSync as existsSync9, mkdirSync as mkdirSync2, writeFileSync as writeFileSync5 } from "node:fs";
+import path10 from "node:path";
 var NOTE = "fork-readme";
 var readmeToNote = (root, base, drift) => {
   const readme = git(root, "ls-tree", "--name-only", base).split(`
 `).find((file) => /^readme\.md$/iu.test(file));
-  const skipped = readme === undefined || drift.includes(readme) || existsSync8(path11.join(root, DIR, NOTE));
+  const skipped = readme === undefined || drift.includes(readme) || existsSync9(path10.join(root, DIR, NOTE));
   const text = skipped ? "" : git(root, "show", `${base}:${readme}`);
   return text.trim() === "" || text.includes("autofork.com") ? undefined : readme;
 };
 var addNote = (root, upstream, base, drift) => {
   const readme = readmeToNote(root, base, drift);
   if (readme !== undefined) {
-    const name = path11.basename(upstream).replace(/\.git$/u, "");
-    mkdirSync2(path11.join(root, DIR, NOTE), { recursive: true });
+    const name = path10.basename(upstream).replace(/\.git$/u, "");
+    mkdirSync2(path10.join(root, DIR, NOTE), { recursive: true });
     writeFileSync5(patchDoc(root, NOTE), `One line under the README's title says this is a personal fork of ${name} that updates itself with autofork, linking ${name}, https://autofork.com and this fork's \`${DIR}/\` folder. The rest of the README stays as upstream wrote it.
 
 To drop the line, delete it from the README and delete this folder, in the same commit.
@@ -1414,11 +1316,11 @@ var privacyOf = (root, every) => {
   };
 };
 var writeWorkflow = (root, upstream, every) => {
-  const file = path12.join(root, OWN_WORKFLOW);
-  mkdirSync3(path12.join(root, WORKFLOWS), { recursive: true });
-  if (existsSync9(file)) {
-    if (every !== undefined || !KEEPS_ID_TOKEN.test(readFileSync6(file, "utf-8"))) {
-      say(`Kept your ${OWN_WORKFLOW} as it is: its cron line is the schedule, and spend reporting needs \`id-token: write\` in its permissions.`);
+  const file = path11.join(root, OWN_WORKFLOW);
+  mkdirSync3(path11.join(root, WORKFLOWS), { recursive: true });
+  if (existsSync10(file)) {
+    if (every !== undefined || !KEEPS_ID_TOKEN.test(readFileSync7(file, "utf-8"))) {
+      say(`Kept your ${OWN_WORKFLOW} as it is: its cron line is the schedule, and reporting agent runs needs \`id-token: write\` in its permissions.`);
     }
     return;
   }
@@ -1445,10 +1347,10 @@ var BLOB = /^\d+ blob (?<sha>\w+)\t(?<file>.+)$/u;
 var untouchedWorkflows = (root, base) => git(root, "ls-tree", base, `${WORKFLOWS}/`).split(`
 `).flatMap((entry) => {
   const { sha, file } = BLOB.exec(entry)?.groups ?? {};
-  return sha !== undefined && file !== undefined && file !== OWN_WORKFLOW && existsSync9(path12.join(root, file)) && git(root, "hash-object", "--", file) === sha ? [file] : [];
+  return sha !== undefined && file !== undefined && file !== OWN_WORKFLOW && existsSync10(path11.join(root, file)) && git(root, "hash-object", "--", file) === sha ? [file] : [];
 });
 var setup = async (root, upstream, { every, ...chosen }) => {
-  if (existsSync9(configFile(root))) {
+  if (existsSync10(configFile(root))) {
     throw new AutoforkError(`${DIR}/config.json already exists`);
   }
   const follow = chosen.follow ?? await defaultFollow(root, upstream);
@@ -1461,7 +1363,7 @@ var setup = async (root, upstream, { every, ...chosen }) => {
   const readme = addNote(root, upstream, base, drift);
   const untouched = untouchedWorkflows(root, base);
   for (const file of untouched) {
-    rmSync5(path12.join(root, file));
+    rmSync5(path11.join(root, file));
   }
   tellWhatItFollows(upstream, follow, chosen.follow !== undefined);
   if (untouched.length > 0) {
@@ -1528,7 +1430,7 @@ var fork = async (cwd, args) => {
   if (!run("gh", ["repo", "fork", upstream, "--clone", "--default-branch-only"], cwd).ok) {
     throw new AutoforkError("gh couldn't fork it. Is the GitHub CLI installed and logged in?");
   }
-  const root = path13.join(cwd, name);
+  const root = path12.join(cwd, name);
   await setup(root, upstream, chosen);
   claim(root, upstream);
   const repo = origin(root);
@@ -1536,11 +1438,11 @@ var fork = async (cwd, args) => {
   git(root, "add", DIR, WORKFLOWS);
   git(root, "commit", "--quiet", "-m", `autofork: follow ${upstream}`);
   git(root, "push", "--quiet");
-  say(`${repo} now keeps itself current with ${upstream}. It's cloned in ./${path13.basename(root)}.`);
+  say(`${repo} now keeps itself current with ${upstream}. It's cloned in ./${path12.basename(root)}.`);
   if (!secret) {
     say(signIn(` --repo ${repo}`));
   }
-  say(LINK_HINT.replace("npx", `cd ${path13.basename(root)} && npx`));
+  say(LINK_HINT.replace("npx", `cd ${path12.basename(root)} && npx`));
 };
 
 // src/cli/init.ts
@@ -1559,7 +1461,7 @@ var init = async (root, args) => {
 };
 
 // src/cli/link.ts
-import { spawn } from "node:child_process";
+import { spawn as spawn2 } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 var OPENERS = new Map([
   ["darwin", "open"],
@@ -1598,7 +1500,7 @@ var linkedBefore = async (ask, deadline) => {
   return await (await linked(ask) === true || linkedBefore(ask, deadline));
 };
 var openInBrowser = (page) => {
-  spawn(OPENERS.get(process.platform) ?? "xdg-open", [page], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
+  spawn2(OPENERS.get(process.platform) ?? "xdg-open", [page], { detached: true, stdio: "ignore" }).on("error", () => {}).unref();
 };
 var link = async (root) => {
   const [owner = "", name] = origin(root).split("/");
@@ -1629,12 +1531,12 @@ var link = async (root) => {
 };
 
 // src/cli/save.ts
-import { existsSync as existsSync12, rmSync as rmSync7, writeFileSync as writeFileSync8 } from "node:fs";
-import path16 from "node:path";
+import { existsSync as existsSync13, rmSync as rmSync7, writeFileSync as writeFileSync8 } from "node:fs";
+import path15 from "node:path";
 
 // src/build/refresh.ts
-import { existsSync as existsSync10, rmSync as rmSync6, writeFileSync as writeFileSync7 } from "node:fs";
-import path14 from "node:path";
+import { existsSync as existsSync11, rmSync as rmSync6, writeFileSync as writeFileSync7 } from "node:fs";
+import path13 from "node:path";
 var refresh = (target, config, build) => {
   keepPatches(target);
   const pairs = stepPairs(build.steps);
@@ -1644,30 +1546,29 @@ var refresh = (target, config, build) => {
     }
     const pair = pairs[index];
     const diff = pair === undefined ? Buffer.alloc(0) : gitBytes(build.dir, "diff-tree", "-p", "--binary", "--full-index", pair.from, pair.to, "--", ...sourcePaths(config));
-    if (diff.length > 0 || existsSync10(patchFile(target, id))) {
+    if (diff.length > 0 || existsSync11(patchFile(target, id))) {
       writeFileSync7(patchFile(target, id), diff);
     }
   }
   for (const id of build.upstreamHas.keys()) {
-    rmSync6(path14.join(target, DIR, id), { recursive: true, force: true });
+    rmSync6(path13.join(target, DIR, id), { recursive: true, force: true });
   }
 };
 
 // src/config/read.ts
-import { existsSync as existsSync11, readdirSync as readdirSync2, readFileSync as readFileSync7 } from "node:fs";
-import path15 from "node:path";
+import { existsSync as existsSync12, readdirSync, readFileSync as readFileSync8 } from "node:fs";
+import path14 from "node:path";
 
 // src/config/limits.ts
-var LIMITS_TAKE_NUMBERS = `"limits" in ${DIR}/config.json takes numbers, like ${JSON.stringify(LIMITS)}`;
-var isLimit = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0;
-var isLimits = (value) => value === undefined || isObject(value) && !Array.isArray(value) && Object.entries(value).every(([key, limit]) => Object.hasOwn(LIMITS, key) && isLimit(limit)) && !(("rebuild" in value) && value.rebuild === 0);
+var LIMITS_TAKE_NUMBERS = `"limits" in ${DIR}/config.json takes whole numbers, like ${JSON.stringify(LIMITS)}. Replace "rebuilds" with "runs" and remove "month" and "rebuild". Dollar limits no longer apply`;
+var isLimits = (value) => value === undefined || isObject(value) && !Array.isArray(value) && Object.entries(value).every(([key, limit]) => validLimit(key, limit));
 
 // src/config/read.ts
-var discover = (root) => readdirSync2(path15.join(root, DIR), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync11(patchDoc(root, entry.name))).map((entry) => entry.name).toSorted();
+var discover = (root) => readdirSync(path14.join(root, DIR), { withFileTypes: true }).filter((entry) => entry.isDirectory() && existsSync12(patchDoc(root, entry.name))).map((entry) => entry.name).toSorted();
 var readWritten = (root) => {
   let raw;
   try {
-    raw = JSON.parse(readFileSync7(configFile(root), "utf-8"));
+    raw = JSON.parse(readFileSync8(configFile(root), "utf-8"));
   } catch (error) {
     throw new AutoforkError(`${DIR}/config.json isn't valid JSON: ${messageOf(error)}`);
   }
@@ -1689,7 +1590,7 @@ var pickedChecks = (written, own) => {
   return Object.keys(picked).length > 0 ? picked : undefined;
 };
 var readConfig = async (root) => {
-  if (!existsSync11(configFile(root))) {
+  if (!existsSync12(configFile(root))) {
     throw new AutoforkError("no .autofork/config.json here. Start with: autofork init <owner/repo>");
   }
   const written = readWritten(root);
@@ -1724,7 +1625,7 @@ var save = async (root, args) => {
   if (id === undefined || !PATCH_ID.test(id)) {
     throw new AutoforkError("usage: autofork save <id>   (id like fix-login)");
   }
-  if (!existsSync12(patchDoc(root, id))) {
+  if (!existsSync13(patchDoc(root, id))) {
     throw new AutoforkError(`write ${DIR}/${id}/PATCH.md first: the intent (what you want and why)`);
   }
   requireIntent(root, id);
@@ -1736,7 +1637,7 @@ var save = async (root, args) => {
     say(`nothing to save: your code matches what the patches build. Push ${DIR}/${id}/PATCH.md as it is and the next sync has an agent build it.`);
     return;
   }
-  const fold = path16.join(gitDir(root), "autofork-fold.patch");
+  const fold = path15.join(gitDir(root), "autofork-fold.patch");
   writeFileSync8(fold, gitBytes(root, "diff-tree", "-p", "--binary", "--full-index", rebuilt, files, "--", ...sourcePaths(config)));
   const result = await build(root, config, base, { fold: { id, patch: fold } });
   try {
@@ -1964,7 +1865,6 @@ var sync = async (root, args) => {
   }
   const moved = base === source ? short(source) : `${short(base)} → ${short(source)}`;
   say(`upstream ${moved}, ${config.patches.length} patch${config.patches.length === 1 ? "" : "es"}`);
-  openLedger(ledgerPath ?? `${scratch(root)}-ledger.json`);
   const since = run("git", ["merge-base", "HEAD", source], root).out.toString().trim() || base;
   const plan = {
     root,
@@ -1985,7 +1885,6 @@ var sync = async (root, args) => {
     }
   } finally {
     cleanup(root, scratch(root));
-    saveLedger();
   }
 };
 

@@ -1,33 +1,25 @@
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { closeSync, openSync, readFileSync, rmSync } from "node:fs";
 
 import type { Agent, LedgerClose, LedgerOpen } from "@autofork/contract";
 
 import type { Config } from "../config/types.ts";
 import { NoRoomError } from "../failure.ts";
-import { finishRebuild, shortfall, startRebuild, usd } from "../ledger/ledger.ts";
-import type { Row } from "../ledger/ledger.ts";
+import { shortfall, startRun } from "../ledger/ledger.ts";
 import { callSite, reportsToSite } from "../ledger/site.ts";
 import { say } from "../platform/action.ts";
 import { has, isText, readBody } from "../platform/json.ts";
 import { agentCommand, runLabel } from "./command.ts";
-import { claudeSpend, codexSpend } from "./spend.ts";
-import type { Spend } from "./spend.ts";
+import { claudeText, codexText } from "./output.ts";
 
-const spenders = {
-  claude: claudeSpend,
-  codex: codexSpend,
-  custom: (): Spend => ({}),
-} satisfies Record<Agent, (out: Buffer) => Spend | Promise<Spend>>;
+const readers = {
+  claude: claudeText,
+  codex: codexText,
+};
 
-const openRow = async (row: Row) => {
-  startRebuild(row);
-
-  const opened = await callSite("ledger", {
-    patch: row.patch,
-    agent: row.agent,
-    cap: row.cap,
-  } satisfies LedgerOpen);
+const openRow = async (row: LedgerOpen) => {
+  const opened = await callSite("ledger", row);
 
   if (opened?.status === 403) {
     const refused = await readBody(opened, (value) => has(value, "error", isText));
@@ -44,29 +36,67 @@ const openRow = async (row: Row) => {
   return { id: answer?.id, refused: false };
 };
 
-const printedBy = (
+export const execute = async (
   dir: string,
   agent: Agent,
   command: string,
   prompt: string,
   env: NodeJS.ProcessEnv,
+  timeout: number,
 ) => {
   const printed = `${dir}-agent.out`;
   const out = openSync(printed, "w");
 
-  const result = spawnSync("sh", ["-c", command], {
-    cwd: dir,
-    env: { ...env, CLAUDE_CODE_ENTRYPOINT: runLabel },
-    input: prompt,
-    stdio: ["pipe", agent === "custom" ? "inherit" : out, "inherit"],
-  });
+  try {
+    const child = spawn("sh", ["-c", command], {
+      cwd: dir,
+      env: { ...env, CLAUDE_CODE_ENTRYPOINT: runLabel },
+      detached: true,
+      stdio: ["pipe", agent === "custom" ? "inherit" : out, "inherit"],
+    });
 
-  closeSync(out);
-  const stdout = readFileSync(printed);
+    let timedOut = false;
 
-  rmSync(printed);
+    const stop = () => {
+      if (child.pid !== undefined) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch (error) {
+          if (!has(error, "code", isText) || error.code !== "ESRCH") {
+            throw error;
+          }
+        }
+      }
+    };
 
-  return { ok: result.status === 0, stdout };
+    process.once("SIGINT", stop);
+    process.once("SIGTERM", stop);
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      stop();
+    }, timeout);
+
+    try {
+      child.stdin?.on("error", (error: NodeJS.ErrnoException) => {
+        if (error.code !== "EPIPE") {
+          say(error.message);
+        }
+      });
+      child.stdin?.end(prompt);
+      await once(child, "exit");
+      const ok = child.exitCode === 0;
+
+      return { ok: ok && !timedOut, stdout: readFileSync(printed), timedOut };
+    } finally {
+      clearTimeout(timer);
+      process.off("SIGINT", stop);
+      process.off("SIGTERM", stop);
+    }
+  } finally {
+    closeSync(out);
+    rmSync(printed, { force: true });
+  }
 };
 
 export const runAgent = async (
@@ -77,42 +107,46 @@ export const runAgent = async (
   env: NodeJS.ProcessEnv = process.env,
 ) => {
   const { limits } = config;
-  const short = await shortfall(limits);
+  const short = shortfall(dir, limits);
 
   if (short !== undefined) {
     throw new NoRoomError(`${what} waits: ${short.full}`, short.why);
   }
 
-  const { agent, command } = agentCommand(config, limits.rebuild, dir);
+  const { agent, command } = agentCommand(config, dir);
 
-  const row: Row = {
-    patch: what,
+  startRun(dir);
+  const { id, refused } = await openRow({ patch: what, agent });
+
+  const { ok, stdout, timedOut } = await execute(
+    dir,
     agent,
-    cap: limits.rebuild,
-    cost: limits.rebuild,
-    status: "running",
-    at: new Date().toISOString(),
-  };
+    command,
+    prompt,
+    env,
+    limits.minutes * 60_000,
+  );
 
-  const { id, refused } = await openRow(row);
-  const { ok, stdout } = printedBy(dir, agent, command, prompt, env);
-  const spend = await spenders[agent](stdout);
+  if (timedOut) {
+    say(`${what} stopped after ${limits.minutes} minutes`);
+  }
+
+  if (agent !== "custom") {
+    readers[agent](stdout);
+  }
+
   const status = ok ? "done" : "stopped";
-
-  finishRebuild(row, status, spend.cost);
 
   const answer =
     id === undefined
       ? undefined
-      : await callSite("ledger/close", { id, status, ...spend } satisfies LedgerClose);
+      : await callSite("ledger/close", { id, status } satisfies LedgerClose);
 
   const closed = answer?.ok === true;
 
   if (reportsToSite && !refused && !closed) {
-    say("couldn't report this rebuild's cost to autofork.com");
+    say("couldn't report this agent run to autofork.com");
   }
-
-  say(`${what} cost ${spend.cost === undefined ? `up to ${usd(row.cap)}` : usd(spend.cost)}`);
 
   return ok;
 };

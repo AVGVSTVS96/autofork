@@ -1,6 +1,12 @@
 import { stripVTControlCharacters } from "node:util";
 
-import { EVERY, LIMITS, WORKFLOW_FILE, workflow as autoforkWorkflow } from "@autofork/contract";
+import {
+  EVERY,
+  LIMITS,
+  validLimit,
+  WORKFLOW_FILE,
+  workflow as autoforkWorkflow,
+} from "@autofork/contract";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -1252,8 +1258,6 @@ export const settings = (user: User, owner: string, name: string) =>
     head,
   }));
 
-const fine = (limit: number) => Number.isFinite(limit) && limit >= 0 && limit <= 100_000;
-
 const SCHEDULES = new Set<string>(Object.values(EVERY));
 
 const scheduleProblem = (workflow: string | null, now: Settings, wanted: Settings) => {
@@ -1268,24 +1272,12 @@ const scheduleProblem = (workflow: string | null, now: Settings, wanted: Setting
   return null;
 };
 
-const limitsProblem = ({ rebuilds, month, rebuild }: Limits) => {
-  if (![rebuilds, month, rebuild].every(fine) || !Number.isInteger(rebuilds)) {
-    return "Limits are whole rebuilds and dollar amounts.";
+const limitsProblem = ({ runs: count, minutes }: Limits) => {
+  if (!validLimit("runs", count) || !validLimit("minutes", minutes)) {
+    return "Use whole numbers. Runs can be zero and minutes must be positive.";
   }
 
-  if (rebuilds > 200) {
-    return "autofork records up to 200 rebuilds a fork a month.";
-  }
-
-  if (rebuild === 0) {
-    return "A rebuild's cap has to be more than $0. To stop rebuilds, set rebuilds to 0.";
-  }
-
-  if (rebuild > month) {
-    return "One rebuild's cap can't be more than the month's, or nothing would ever start.";
-  }
-
-  return null;
+  return count > 200 ? "autofork shows up to 200 agent runs per fork each month." : null;
 };
 
 const unreadableConfig = (
@@ -1299,7 +1291,7 @@ const unreadableConfig = (
   }
 
   if (limitsChanged && !readableLimits(config)) {
-    return `${repo}'s "limits" in .autofork/config.json aren't numbers autofork can read. Fix them in the repo first.`;
+    return `${repo}'s "limits" in .autofork/config.json need updating. Use "runs" and "minutes" in the repo. Dollar limits are no longer supported.`;
   }
 
   return null;

@@ -3560,7 +3560,7 @@ nav .links > :last-child {
   }
 }
 
-.spend,
+.activity,
 .settings {
   padding: 18px 22px;
 }
@@ -3588,7 +3588,6 @@ nav .links > :last-child {
 }
 .gauges {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
 }
 .gauge {
@@ -3605,23 +3604,23 @@ nav .links > :last-child {
   font-size: 13px;
   color: var(--ink-3);
 }
-.spend .gauges {
+.activity .gauges {
   margin: 8px 0 14px;
 }
-.spend .item {
+.activity .item {
   padding: 10px 0;
   font-size: 15px;
 }
-.spend .item + .item,
-.spend .gauges + .list .item:first-child {
+.activity .item + .item,
+.activity .gauges + .list .item:first-child {
   border-top: 1px solid var(--hair);
 }
-.spend .item .end {
+.activity .item .end {
   font: 500 14px var(--sans);
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
 }
-.spend .why {
+.activity .why {
   margin-top: 2px;
   font-size: 13px;
   color: var(--ink-3);
@@ -3704,7 +3703,7 @@ nav .links > :last-child {
 }
 .limits {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 @media (max-width: 560px) {
@@ -3730,7 +3729,7 @@ nav .links > :last-child {
 }
 .dash-row {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 300px);
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 200px);
   align-items: center;
   gap: 24px;
   padding: 16px 0;
@@ -3766,10 +3765,10 @@ nav .links > :last-child {
 .dash-name:hover b {
   color: var(--you);
 }
-.dash-spend {
+.dash-activity {
   gap: 16px;
 }
-.dash-spend .gauge b {
+.dash-activity .gauge b {
   font-size: 16px;
 }
 .gate {

@@ -52,9 +52,9 @@ When upstream already matches a patch's intent (built in, or via a setting), aut
 
 `.github/workflows/` is the fork's own, and the rest of `.github/` syncs like code, so a fork's own changes there, like a composite action its release workflow uses, are saved as a patch. When upstream changes a workflow the fork keeps a copy of, the sync's agent brings over what the fork's copy needs. Pushing that takes a token that can push workflow files, which a workflow's own GitHub token can't: forks made on autofork.com get one from autofork's GitHub app. For another fork, install the app (https://github.com/apps/autofork-app), then give the autofork step `workflow-token-url: https://autofork.com/api/github/token` and the workflow `id-token: write`. Code the sync runs can reach that token too, so ask the user before turning it on. Without one, the sync opens an issue. Bring over what the fork needs from upstream's change, keeping what the fork's copy does differently, or delete copies the fork doesn't run. Then close the issue.
 
-## Spend limits
+## Agent limits
 
-Every agent run counts against `limits` in `.autofork/config.json`: by default 10 rebuilds a month (UTC), $200 a month and $20 a rebuild, at API prices (on a Claude or ChatGPT plan, what the run would cost on the API, not a bill). With no room the sync ends `waiting` and opens an issue on the fork saying what's left and when it runs, which the next sync that goes through closes. To let a waiting sync run now, raise each key the line names, by as much as the user agrees to, and push.
+Each agent call counts against `limits` in `.autofork/config.json`. Defaults are 10 `runs` per UTC month and 30 `minutes` per run. Failed attempts count. Raise limits only with the user’s approval.
 
 ## Apps that update themselves
 

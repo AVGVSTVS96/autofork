@@ -150,7 +150,7 @@ export const LinkRoute = () => {
         {view !== null && "linked" in view.shown && view.shown.linked ? (
           <p className="line">
             Linked. autofork starts a run within a minute of upstream changing, and a public
-            fork&apos;s rebuild costs show up under your forks.
+            fork&apos;s agent runs show up under your forks.
           </p>
         ) : (
           <>

@@ -2,7 +2,7 @@
 
 Customized forks that maintain themselves. A fork is upstream plus patches, and each patch is a `PATCH.md`: what the user wants and why, in plain words, next to the diff that last built it. On every upstream release, git puts back the patches that still fit, and an agent rebuilds the rest from their `PATCH.md`, in the fork's own GitHub Actions, on the user's own Claude or ChatGPT plan.
 
-Forks are the first job. The same agent is meant to grow into automatic maintenance of any codebase, and autofork is its first clean packaging: set up in one step, with an app to see and manage your forks and what they cost.
+Forks are the first job. The same agent is meant to grow into automatic maintenance of any codebase, and autofork is its first clean packaging: set up in one step, with an app to see and manage your forks and their agent runs.
 
 ## Commands
 

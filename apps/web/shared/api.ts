@@ -71,9 +71,8 @@ export type ForkState = typeof ForkState.Type;
 export const Started = Schema.Struct({ owner: Schema.String, name: Schema.String });
 
 export const Limits = Schema.Struct({
-  rebuilds: Schema.Number,
-  month: Schema.Number,
-  rebuild: Schema.Number,
+  runs: Schema.Number,
+  minutes: Schema.Number,
 });
 
 export type Limits = typeof Limits.Type;
@@ -84,6 +83,7 @@ export const Settings = Schema.Struct({
   cron: Schema.NullOr(Schema.String),
   follow: Schema.String,
   limits: Limits,
+  limitsEditable: Schema.Boolean,
   head: Schema.optional(CommitReadAt),
 });
 

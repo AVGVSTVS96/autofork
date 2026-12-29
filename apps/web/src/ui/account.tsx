@@ -305,7 +305,7 @@ export const Account = ({ login, avatar }: { login: string; avatar: string }) =>
           Signed in as <b>{login}</b>
         </p>
         <Link className="menu-label" role="menuitem" tabIndex={-1} to="/forks" onClick={close}>
-          Your forks and spend
+          Your forks
         </Link>
         {seen ? <Forks login={login} onPick={close} /> : null}
         <hr />

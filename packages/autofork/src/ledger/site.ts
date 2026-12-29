@@ -17,7 +17,7 @@ const TIMEOUT = 10_000;
 
 const isMinted = (value: unknown): value is { value: string } => has(value, "value", isText);
 
-const send = async ({ url, token }: Oidc, route: string, body?: Body) => {
+const send = async ({ url, token }: Oidc, route: string, body: Body) => {
   const minted = await fetch(`${url}&audience=${OIDC_AUDIENCE}`, {
     headers: { authorization: `Bearer ${token}` },
     signal: AbortSignal.timeout(TIMEOUT),
@@ -27,15 +27,15 @@ const send = async ({ url, token }: Oidc, route: string, body?: Body) => {
 
   return minted.ok && answer !== undefined
     ? await fetch(`${site}/api/${route}`, {
-        method: body ? "POST" : "GET",
+        method: "POST",
         headers: { authorization: `Bearer ${answer.value}`, "content-type": "application/json" },
-        body: body && JSON.stringify(body),
+        body: JSON.stringify(body),
         signal: AbortSignal.timeout(TIMEOUT),
       })
     : undefined;
 };
 
-const attempt = async (credentials: Oidc, route: string, body?: Body) => {
+const attempt = async (credentials: Oidc, route: string, body: Body) => {
   try {
     return await send(credentials, route, body);
   } catch (error) {
@@ -45,7 +45,7 @@ const attempt = async (credentials: Oidc, route: string, body?: Body) => {
 
 export const reportsToSite = oidc !== undefined;
 
-export const callSite = async (route: string, body?: Body) => {
+export const callSite = async (route: string, body: Body) => {
   const first = oidc === undefined ? undefined : await attempt(oidc, route, body);
 
   const answer =

@@ -3,31 +3,31 @@ import { getRouteApi, Link } from "@tanstack/react-router";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import type { MyFork } from "../../../shared/api.ts";
+import { Live, rebuilding, useActivity } from "../../lib/activity/live.tsx";
+import type { Activity } from "../../lib/activity/live.tsx";
 import * as client from "../../lib/api/client.ts";
 import { repoIcon } from "../../lib/repos/known.ts";
-import { Live, money, rebuilding, useSpend } from "../../lib/spend/live.tsx";
-import type { Spend } from "../../lib/spend/live.tsx";
 import { Gauge, Meter } from "../../ui/meter.tsx";
 import { Nav } from "../../ui/nav.tsx";
 import { Retry } from "../../ui/retry.tsx";
 
 const route = getRouteApi("/forks");
 
-const schedule = (fork: MyFork, spend: Spend | undefined) => {
+const schedule = (fork: MyFork, activity: Activity | undefined) => {
   if (fork.private) {
-    return "private: autofork.com shows spend for public forks";
+    return "private: autofork.com shows runs for public forks";
   }
 
-  if (spend === undefined) {
+  if (activity === undefined) {
     return "";
   }
 
-  return spend.linked ? "on time" : "GitHub's schedule";
+  return activity.linked ? "on time" : "GitHub's schedule";
 };
 
-const Row = ({ fork, spend }: { fork: MyFork; spend: Spend | undefined }) => {
+const Row = ({ fork, activity }: { fork: MyFork; activity: Activity | undefined }) => {
   const { limits } = fork.settings;
-  const running = spend?.rebuilds.some(rebuilding);
+  const running = activity?.rebuilds.some(rebuilding);
 
   return (
     <li className="dash-row">
@@ -50,23 +50,17 @@ const Row = ({ fork, spend }: { fork: MyFork; spend: Spend | undefined }) => {
             {fork.owner}/{fork.name}
           </b>
           <small>
-            {schedule(fork, spend)}
+            {schedule(fork, activity)}
             {running === true ? " · rebuilding now" : ""}
           </small>
         </span>
       </Link>
-      <span className="gauges dash-spend">
+      <span className="gauges dash-activity">
         <Gauge
-          value={spend ? money(spend.spent) : "–"}
-          of={`of ${money(limits.month)}`}
-          spent={spend?.spent ?? 0}
-          cap={limits.month}
-        />
-        <Gauge
-          value={spend ? spend.rebuilds.length : "–"}
-          of={`of ${limits.rebuilds} rebuilds`}
-          spent={spend?.rebuilds.length ?? 0}
-          cap={limits.rebuilds}
+          value={activity ? activity.rebuilds.length : "–"}
+          of={`of ${limits.runs} agent runs`}
+          used={activity?.rebuilds.length ?? 0}
+          cap={limits.runs}
         />
       </span>
     </li>
@@ -77,7 +71,7 @@ const Forks = () => {
   const mine = useAtomValue(client.mine);
   const retry = useAtomRefresh(client.mine);
 
-  const spend = useSpend(
+  const activity = useActivity(
     AsyncResult.isSuccess(mine)
       ? mine.value.filter((fork) => !fork.private).map((fork) => `${fork.owner}/${fork.name}`)
       : [],
@@ -93,38 +87,25 @@ const Forks = () => {
 
   if (mine.value.length === 0) {
     return (
-      <p className="note">
-        Forks you make on autofork show up here, with what each one&apos;s rebuilds cost.
-      </p>
+      <p className="note">Forks you make on autofork show up here, along with their agent runs.</p>
     );
   }
 
-  const spendOf = (fork: MyFork) =>
-    spend?.find((row) => row.name === `${fork.owner}/${fork.name}`.toLowerCase());
-
-  const counted = mine.value.some((fork) => spendOf(fork) !== undefined);
-  const total = mine.value.reduce((sum, fork) => sum + (spendOf(fork)?.spent ?? 0), 0);
+  const activityOf = (fork: MyFork) =>
+    activity?.find((row) => row.name === `${fork.owner}/${fork.name}`.toLowerCase());
 
   return (
-    <>
-      <p className="facts">
-        <span>
-          {counted ? money(total) : "–"} this month across {mine.value.length} fork
-          {mine.value.length === 1 ? "" : "s"}, at API prices
-        </span>
-      </p>
-      <ul className="card list dash">
-        {mine.value.map((fork) => (
-          <Row key={fork.repoId} fork={fork} spend={spendOf(fork)} />
-        ))}
-      </ul>
-    </>
+    <ul className="card list dash">
+      {mine.value.map((fork) => (
+        <Row key={fork.repoId} fork={fork} activity={activityOf(fork)} />
+      ))}
+    </ul>
   );
 };
 
 const PREVIEW = [
-  { name: 62, spent: 34, rebuilds: 45 },
-  { name: 48, spent: 12, rebuilds: 20 },
+  { name: 62, rebuilds: 45 },
+  { name: 48, rebuilds: 20 },
 ];
 
 const SignedOut = () => (
@@ -136,15 +117,14 @@ const SignedOut = () => (
             <i className="sk face" />
             <i className="sk" style={{ width: `${row.name}%` }} />
           </span>
-          <span className="gauges dash-spend">
-            <Meter spent={row.spent} cap={100} />
-            <Meter spent={row.rebuilds} cap={100} />
+          <span className="gauges dash-activity">
+            <Meter used={row.rebuilds} cap={100} />
           </span>
         </li>
       ))}
     </ul>
     <div className="gate-cta">
-      <p>Every fork you make, and what its rebuilds cost.</p>
+      <p>See your forks and their latest agent runs.</p>
       <a className="btn primary" href="/api/github/start?back=/forks">
         Sign in with GitHub
       </a>

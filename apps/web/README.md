@@ -14,7 +14,7 @@ The app behind [autofork.com](https://autofork.com): name an open source repo an
                     on your own plan, and rebuilds it when a release breaks it
 ```
 
-The sign-in goes straight into your fork as an Actions secret (`CLAUDE_CODE_OAUTH_TOKEN` or `CODEX_AUTH`). The app stores no tokens: your GitHub session is an encrypted cookie, and settings are read from your fork. Its Convex database keeps linked forks and public forks' rebuild costs, which anyone can read. When Codex refreshes its sign-in during a run, the workflow sends it back with its GitHub OIDC token and the app writes it to the same secret.
+The sign-in goes straight into your fork as an Actions secret (`CLAUDE_CODE_OAUTH_TOKEN` or `CODEX_AUTH`). The app stores no tokens: your GitHub session is an encrypted cookie, and settings are read from your fork. Its Convex database keeps linked forks and public forks' agent run history, which anyone can read. When Codex refreshes its sign-in during a run, the workflow sends it back with its GitHub OIDC token and the app writes it to the same secret.
 
 The engine is [autofork](https://github.com/AVGVSTVS96/autofork), the GitHub Action every fork runs.
 

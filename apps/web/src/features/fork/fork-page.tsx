@@ -22,7 +22,7 @@ const WHILE_RUNNING = 5000;
 const WHILE_IDLE = 60_000;
 
 const UNAVAILABLE = (
-  <p className="fine bad">Couldn&apos;t load your spend and settings. Reload the page.</p>
+  <p className="fine bad">Couldn&apos;t load your activity and settings. Reload the page.</p>
 );
 
 const Unavailable = () => UNAVAILABLE;

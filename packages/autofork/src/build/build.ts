@@ -17,7 +17,7 @@ export interface BuildOptions {
   fold?: { id: string; patch: string };
 }
 
-const fitsUpFront = async (config: Fork, build: Build, buildNew: boolean) => {
+const fitsUpFront = (config: Fork, build: Build, buildNew: boolean) => {
   const broken = config.patches.filter((id) => {
     if (unbuilt(build.dir, id)) {
       return buildNew;
@@ -32,7 +32,7 @@ const fitsUpFront = async (config: Fork, build: Build, buildNew: boolean) => {
 
   reset(build.dir, build.steps[0]);
   git(build.dir, "clean", "-fdxq");
-  const short = broken.length > 0 ? await shortfall(config.limits, broken.length) : undefined;
+  const short = broken.length > 0 ? shortfall(build.dir, config.limits, broken.length) : undefined;
 
   if (short !== undefined) {
     throw new NoRoomError(
@@ -99,7 +99,7 @@ export const build = async (root: string, config: Fork, base: string, options: B
   };
 
   if (options.healFrom !== undefined) {
-    await fitsUpFront(config, built, options.buildNew === true);
+    fitsUpFront(config, built, options.buildNew === true);
   }
   let folded: string | undefined;
 

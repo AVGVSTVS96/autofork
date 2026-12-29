@@ -8,7 +8,6 @@ import { internal } from "./_generated/api";
 import type { ActionCtx } from "./_generated/server";
 import { httpAction } from "./_generated/server";
 import { GitHubError, signed } from "./github";
-import { monthStart } from "./ledger";
 
 const json = (body: Schema.Json, status = 200) =>
   // oxlint-disable-next-line unicorn/prefer-response-static-json -- Convex's runtime lists Response but not Response.json: https://docs.convex.dev/functions/runtimes
@@ -70,28 +69,18 @@ const http = httpRouter();
 
 http.route({
   path: "/ledger",
-  method: "GET",
-  handler: guarded(async (ctx, request) => {
-    const { repoId } = await caller(request);
-
-    return json(await ctx.runQuery(internal.ledger.totals, { repoId, since: monthStart() }));
-  }),
-});
-
-http.route({
-  path: "/ledger",
   method: "POST",
   handler: guarded(async (ctx, request) => {
     const { public: open, ...who } = await caller(request);
 
     if (!open) {
-      return json({ error: "autofork.com tracks spend on public forks only" }, 403);
+      return json({ error: "autofork.com shows runs on public forks only" }, 403);
     }
 
     const asked = await readLedgerOpen(request);
 
     if (!asked) {
-      return json({ error: "need patch, agent and cap" }, 400);
+      return json({ error: "need patch and agent" }, 400);
     }
 
     const opened = await ctx.runMutation(internal.ledger.open, {

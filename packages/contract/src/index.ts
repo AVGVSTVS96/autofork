@@ -1,4 +1,4 @@
-export { EVERY, isEvery, LIMITS } from "./schedule.ts";
+export { EVERY, isEvery, LIMITS, validLimit } from "./schedule.ts";
 
 export type { Every, Limits } from "./schedule.ts";
 
