@@ -6,7 +6,6 @@ import { CHECKS } from "../config/types.ts";
 import type { Checks, Config, Fork } from "../config/types.ts";
 import { AutoforkError } from "../failure.ts";
 import { configFile, DIR, patchDoc, sourcePaths } from "../layout.ts";
-import { rebuildsOf } from "../ledger/ledger.ts";
 import { merge, unfinished } from "../patches/apply.ts";
 import type { Left } from "../patches/apply.ts";
 import { unbuilt } from "../patches/files.ts";
@@ -146,7 +145,6 @@ export const heal = async (
     build,
     id,
     broken + (left === undefined ? "" : unfinished(left, build.source, patch?.from)),
-    rebuildsOf(id),
   );
   const doing = healing.fresh ? "building" : "healing";
 

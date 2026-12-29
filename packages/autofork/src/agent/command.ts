@@ -41,7 +41,7 @@ const codexSignedIn = () =>
 export const signedIn = (config: Config, dir: string) =>
   config.agent !== undefined || codexSignedIn() || claudeSignedIn(dir);
 
-export const agentCommand = (config: Config, cap: number, dir: string) => {
+export const agentCommand = (config: Config, dir: string) => {
   if (config.agent !== undefined) {
     return { agent: "custom", command: config.agent } as const;
   }
@@ -63,6 +63,6 @@ export const agentCommand = (config: Config, cap: number, dir: string) => {
 
   return {
     agent: "claude",
-    command: `${claude} -p --dangerously-skip-permissions --output-format json --max-budget-usd ${cap} --tools ${REBUILD_TOOLS} ${NO_UPSTREAM_MCP_SERVERS}`,
+    command: `${claude} -p --dangerously-skip-permissions --output-format json --tools ${REBUILD_TOOLS} ${NO_UPSTREAM_MCP_SERVERS}`,
   } as const;
 };

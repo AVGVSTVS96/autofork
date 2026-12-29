@@ -23,19 +23,16 @@ const monthStart = () => {
   return Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
 };
 
-const useLiveSpend = (names: string[]) =>
+const useLiveActivity = (names: string[]) =>
   useQuery(api.dashboard.forks, { names, since: monthStart() });
 
-const useNoSpend = (_names: string[]): ReturnType<typeof useLiveSpend> => undefined;
+const useNoActivity = (_names: string[]): ReturnType<typeof useLiveActivity> => undefined;
 
-export const useSpend = Option.isSome(convex) ? useLiveSpend : useNoSpend;
+export const useActivity = Option.isSome(convex) ? useLiveActivity : useNoActivity;
 
-export type Spend = NonNullable<ReturnType<typeof useSpend>>[number];
+export type Activity = NonNullable<ReturnType<typeof useActivity>>[number];
 
 const GITHUB_JOB_TIME_LIMIT = 6 * 3_600_000;
 
 export const rebuilding = (row: { status: string; startedAt: number }) =>
   row.status === "running" && Date.now() - row.startedAt < GITHUB_JOB_TIME_LIMIT;
-
-export const money = (usd: number) =>
-  `$${usd < 10 && usd % 1 !== 0 ? usd.toFixed(2) : Math.round(usd).toLocaleString()}`;

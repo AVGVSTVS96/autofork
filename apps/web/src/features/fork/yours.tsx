@@ -2,16 +2,16 @@ import { useAtomValue } from "@effect/atom-react";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 
 import type { Fork, Settings } from "../../../shared/api.ts";
+import { Live, useActivity } from "../../lib/activity/live.tsx";
 import * as client from "../../lib/api/client.ts";
-import { Live, useSpend } from "../../lib/spend/live.tsx";
+import { ActivityCard } from "./activity-card.tsx";
 import { SettingsCard } from "./settings-card.tsx";
-import { SpendCard } from "./spend-card.tsx";
 import { useEdited } from "./use-edited.ts";
 
-const Spending = ({ fork, settings }: { fork: Fork; settings: Settings | null }) => {
-  const spend = useSpend([`${fork.owner}/${fork.name}`])?.[0];
+const RunHistory = ({ fork, settings }: { fork: Fork; settings: Settings | null }) => {
+  const activity = useActivity([`${fork.owner}/${fork.name}`])?.[0];
 
-  return <SpendCard spend={spend} settings={settings} fork={fork} />;
+  return <ActivityCard activity={activity} settings={settings} fork={fork} />;
 };
 
 const Cards = ({ fork }: { fork: Fork }) => {
@@ -20,7 +20,7 @@ const Cards = ({ fork }: { fork: Fork }) => {
 
   return (
     <>
-      <Spending fork={fork} settings={settings} />
+      <RunHistory fork={fork} settings={settings} />
       {AsyncResult.isFailure(loaded) ? (
         <p className="fine bad">{client.failure(loaded.cause)}</p>
       ) : null}

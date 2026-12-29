@@ -11,10 +11,8 @@ import type { Fork } from "../config/types.ts";
 import { saveConfig } from "../config/write.ts";
 import { AutoforkError, NoRoomError, WaitError } from "../failure.ts";
 import { DIR } from "../layout.ts";
-import { openLedger, saveLedger } from "../ledger/ledger.ts";
 import { requireIntent, unbuilt } from "../patches/files.ts";
 import { output, say } from "../platform/action.ts";
-import { ledgerPath } from "../platform/env.ts";
 import { git, short } from "../platform/git.ts";
 import { run } from "../platform/process.ts";
 import { baseline, fetchUpstream, syncTarget } from "../upstream/fetch.ts";
@@ -183,7 +181,6 @@ export const sync = async (root: string, args: string[]) => {
     `upstream ${moved}, ${config.patches.length} patch${config.patches.length === 1 ? "" : "es"}`,
   );
 
-  openLedger(ledgerPath ?? `${scratch(root)}-ledger.json`);
   const since = run("git", ["merge-base", "HEAD", source], root).out.toString().trim() || base;
 
   const plan: Sync = {
@@ -207,6 +204,5 @@ export const sync = async (root: string, args: string[]) => {
     }
   } finally {
     cleanup(root, scratch(root));
-    saveLedger();
   }
 };

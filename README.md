@@ -67,19 +67,21 @@ To follow a channel like nightlies, put its tag pattern in `follow`, like `"v*-n
 
 An app that updates itself, like a desktop app, updates from upstream's releases until the fork publishes its own. The skill's [release steps](https://github.com/AVGVSTVS96/autofork/blob/main/skills/autofork/releases.md) set that up once: a release workflow that runs after each sync, the updater pointed at the fork, and builds signed so they can update without upstream's keys or certificates. [My T3 Code fork](https://github.com/AVGVSTVS96/t3code/releases) works this way.
 
-## Spend
+## Agent limits
 
-Each agent run is a rebuild, and `limits` in `.autofork/config.json` caps them:
+Each fork sets its own limits in `.autofork/config.json`. These are the defaults:
 
 ```json
-"limits": { "rebuilds": 10, "month": 200, "rebuild": 20 }
+"limits": { "runs": 10, "minutes": 30 }
 ```
 
-Those are the defaults: at most 10 rebuilds a month (the UTC calendar month), $200 a month and $20 a rebuild, at API prices; on a Claude or ChatGPT plan, that's what the runs would cost on the API, not a bill. A key you leave out takes its default. Before paying for anything, a sync counts with git the patches that no longer apply or aren't built yet, and waits unless all of them fit, and no run starts without room for a whole `rebuild`. A sync with no room ends `waiting`, opens an issue on your fork saying why, and runs on the 1st, or once you raise the limits it names and push. The next sync that goes through closes the issue.
+Each agent launch counts toward `runs` for the UTC calendar month, including failed attempts. Each session stops after `minutes`. Use whole numbers and at least one minute. Set `runs` to zero to disable the agent. Git can still sync changes that apply cleanly. If a sync needs more runs than remain, it waits until the first of next month or until you raise the limit.
 
-Claude Code runs with `--max-budget-usd` set to `rebuild`, which it checks between steps, so a run can end a little past it. Codex has no budget flag, so its runs can cost more; its cost is its tokens at [LiteLLM's prices](https://github.com/BerriAI/litellm/blob/main/model_prices_and_context_window.json). A custom `agent` command, or a run that never reports, counts at its full `rebuild`.
+The action keeps its count in the fork's GitHub Actions cache. Clearing or losing that cache resets the count. Local runs have a separate count per checkout. Public forks with `id-token: write` also show agent activity on autofork.com. Anyone can see the patch name, agent, status, times and link to the workflow. Private forks keep their activity local.
 
-When the workflow has `id-token: write` (`init` and `fork` add it), a public fork's rebuild costs also go to autofork.com, where anyone can see them and your forks list shows them. A private fork's costs stay in its own tally. Code that `setup`, `verify` or the agent runs can reach the run's GitHub sign-in like the job's other tokens ([#10](https://github.com/AVGVSTVS96/autofork/issues/10)). If a cloud account (AWS, Google Cloud, Azure) trusts GitHub sign-ins from your fork, remove `id-token: write` or scope that trust to other workflows.
+**Upgrading from dollar limits:** rename `rebuilds` to `runs`, remove `month` and `rebuild`, and optionally set `minutes`. This version no longer estimates costs or passes a dollar cap to Claude. Run and time limits cannot guarantee a spending limit. If you use an API key, check your provider's billing controls before upgrading.
+
+Code that `setup`, `verify` or the agent runs can reach the run's GitHub sign-in like the job's other tokens ([#10](https://github.com/AVGVSTVS96/autofork/issues/10)). If a cloud account (AWS, Google Cloud, Azure) trusts GitHub sign-ins from your fork, remove `id-token: write` or scope that trust to other workflows.
 
 ## On time
 
@@ -115,9 +117,9 @@ It opens autofork.com, where you sign in with GitHub and add autofork's GitHub a
 | `picked`    | the `setup` and `verify` an agent picked. They work like yours, except that when one fails on upstream alone, the sync drops them and goes on, and the next agent that builds or heals a patch picks again. Your own `setup` or `verify` replaces the pick of the same name, and once `verify` is yours, a picked `setup` counts as yours too                                         |
 | `agent`     | the command that rebuilds a patch, prompt on stdin. Default: Claude Code, with only its shell and file tools and no MCP servers, when `CLAUDE_CODE_OAUTH_TOKEN` is set, otherwise Codex, without your Codex config or ChatGPT apps, when it's signed in (a `CODEX_AUTH` secret holding the `auth.json` of a Codex sign-in made for the fork, since each refresh retires the last one) |
 | `green`     | when following a branch, `false` takes upstream's newest commit even when its checks failed                                                                                                                                                                                                                                                                                           |
-| `limits`    | `rebuilds` a month, and dollars a `month` and a `rebuild`, at API prices. Default: 10, 200 and 20. See [Spend](#spend)                                                                                                                                                                                                                                                                |
+| `limits`    | Monthly agent runs and minutes per session. See [Agent limits](#agent-limits).                                                                                                                                                                                                                                                                                                        |
 
-`.github/workflows/autofork.yml` is yours too: change how often it checks on its `cron` line, and set up the tools `setup` and `verify` need (Node, Bun, Rust) before the autofork step, with your package manager's cache on so `setup` is quick. The action takes `heal: false` to apply what still fits without calling the agent, if you want rebuilds on one schedule and heals on another. With Codex, its `codex-auth-url`, which `init` and `fork` write, saves a refreshed sign-in back to the secret once the fork is [linked](#on-time); like reporting spend, that needs the workflow's `id-token: write`.
+`.github/workflows/autofork.yml` is yours too: change how often it checks on its `cron` line, and set up the tools `setup` and `verify` need (Node, Bun, Rust) before the autofork step, with your package manager's cache on so `setup` is quick. The action takes `heal: false` to apply what still fits without calling the agent, if you want rebuilds on one schedule and heals on another. With Codex, its `codex-auth-url`, which `init` and `fork` write, saves a refreshed sign-in back to the secret once the fork is [linked](#on-time); like reporting agent activity, that needs the workflow's `id-token: write`.
 
 ## Commands
 
@@ -125,7 +127,7 @@ It opens autofork.com, where you sign in with GitHub and add autofork's GitHub a
 
 ## Roadmap
 
-autofork keeps forks current today. The agent behind it is meant to grow into automatic maintenance of any codebase, and autofork is its first packaging: set up in one step, with an app to see and manage your forks and what they cost.
+autofork keeps forks current today. The agent behind it is meant to grow into automatic maintenance of any codebase, and autofork is its first packaging: set up in one step, with an app to see and manage your forks and their agent runs.
 
 **What we're building next**
 

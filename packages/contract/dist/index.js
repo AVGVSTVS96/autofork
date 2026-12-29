@@ -6,7 +6,8 @@ var EVERY = {
   "1d": "17 6 * * *"
 };
 var isEvery = (value) => Object.hasOwn(EVERY, value);
-var LIMITS = { rebuilds: 10, month: 200, rebuild: 20 };
+var LIMITS = { runs: 10, minutes: 30 };
+var validLimit = (key, value) => typeof value === "number" && Number.isSafeInteger(value) && (key === "runs" && value >= 0 || key === "minutes" && value >= 1 && value <= Math.floor(2147483647 / 60000));
 // src/workflow.ts
 var WORKFLOW_FILE = ".github/workflows/autofork.yml";
 var workflow = ({ branch, cron, site, workflowTokens }) => `name: autofork
@@ -53,5 +54,6 @@ export {
   OIDC_AUDIENCE,
   WORKFLOW_FILE,
   isEvery,
+  validLimit,
   workflow
 };

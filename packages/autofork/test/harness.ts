@@ -25,7 +25,6 @@ globalThis.fetch = async (url, init = {}) => {
   const latest = process.env.LATEST_RELEASE;
   if (latest && url.endsWith("/releases/latest")) return new Response(JSON.stringify({ tag_name: latest }));
   if (process.env.RELEASES && url.includes("/releases?")) return new Response(process.env.RELEASES);
-  if (process.env.PRICES && url.endsWith("/model_prices_and_context_window.json")) return new Response(process.env.PRICES);
   if (process.env.CHECK_RUNS && url.includes("/check-runs?")) {
     const { pathname, searchParams } = new URL(url);
     const runs = JSON.parse(process.env.CHECK_RUNS)[pathname.split("/")[5]] ?? [];
@@ -45,8 +44,7 @@ globalThis.fetch = async (url, init = {}) => {
       throw new TypeError("fetch failed");
     }
     appendFileSync(log, JSON.stringify({ method: init.method ?? "GET", path, auth: init.headers?.authorization, body }) + "\\n");
-    if (path === "/api/ledger" && !body) return process.env.SITE_TOTALS ? new Response(process.env.SITE_TOTALS) : new Response("{}", { status: 404 });
-    if (path === "/api/ledger" && process.env.SITE_PRIVATE) return Response.json({ error: "autofork.com tracks spend on public forks only" }, { status: 403 });
+    if (path === "/api/ledger" && process.env.SITE_PRIVATE) return Response.json({ error: "autofork.com shows runs on public forks only" }, { status: 403 });
     if (path === "/api/ledger") return Response.json({ id: "row-1" }, { status: 201 });
     if (path === "/api/ledger/close") return new Response(null, { status: 204 });
     if (path === "/api/link") return Response.json({ linked: calls >= Number(process.env.LINK_AFTER ?? 0), cron: null });

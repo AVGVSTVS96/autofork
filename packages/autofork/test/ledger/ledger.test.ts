@@ -1,33 +1,44 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
 
-import { openLedger, rebuildsOf } from "../../src/ledger/ledger.ts";
+import { execute } from "../../src/agent/run.ts";
+import { isLimits } from "../../src/config/limits.ts";
 
-const row = (patch: string) => ({
-  patch,
-  agent: "claude",
-  cap: 20,
-  cost: 1,
-  status: "done",
-  at: "",
+test("limits accept zero runs and require positive whole minutes", () => {
+  expect(isLimits({ runs: 0, minutes: 1 })).toBe(true);
+
+  for (const limits of [
+    { minutes: 0 },
+    { minutes: 0.3 },
+    { runs: -1 },
+    { runs: 0.1 },
+    { minutes: 40_000 },
+    { month: 10 },
+    { rebuild: 20 },
+    { rebuilds: 0 },
+  ]) {
+    expect(isLimits(limits)).toBe(false);
+  }
 });
 
-const ledgerWith = (month: string, rebuilds: unknown[]) => {
-  const file = path.join(mkdtempSync(path.join(tmpdir(), "ledger-")), "ledger.json");
-  writeFileSync(file, JSON.stringify({ month, rebuilds }));
-  openLedger(file);
-};
+test("timeout stops child processes and removes temporary output", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "agent-"));
 
-test("rebuildsOf counts this month's rebuilds of one patch", () => {
-  ledgerWith(new Date().toISOString().slice(0, 7), [row("wave"), row("shout"), row("wave")]);
-  expect(rebuildsOf("wave")).toBe(2);
-  expect(rebuildsOf("shout")).toBe(1);
-  expect(rebuildsOf("idle")).toBe(0);
-});
+  const result = await execute(
+    dir,
+    "claude",
+    "(sleep 0.3; touch leaked) & wait",
+    "",
+    process.env,
+    100,
+  );
 
-test("rebuildsOf leaves out earlier months", () => {
-  ledgerWith("2000-01", [row("wave")]);
-  expect(rebuildsOf("wave")).toBe(0);
+  expect(result.timedOut).toBe(true);
+  expect(result.ok).toBe(false);
+  await wait(350);
+  expect(existsSync(path.join(dir, "leaked"))).toBe(false);
+  expect(existsSync(`${dir}-agent.out`)).toBe(false);
 });

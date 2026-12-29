@@ -16,13 +16,7 @@ const pickChecks = ({ setup }: Fork, source: string) =>
 const runChecks = ({ setup, verify }: Fork, after: string[]) =>
   `Run upstream's own checks for the code you touched, and ${verify === undefined ? "your `verify`" : `\`${verify}\``}, which the sync has to pass.${setup === undefined ? "" : ` Dependencies are installed: \`${setup}\` ran here, so run it again if you change them.`} Fix what your change breaks.${after.length > 0 ? ` Patches after this one aren't applied yet: ${after.join(", ")}. Each goes on top of yours, so leave its intent to it.` : ""}`;
 
-export const healPrompt = (
-  config: Fork,
-  build: Build,
-  id: string,
-  broken: string,
-  rebuilt: number,
-) => {
+export const healPrompt = (config: Fork, build: Build, id: string, broken: string) => {
   const index = config.patches.indexOf(id);
   const before = config.patches.slice(0, index);
   const after = config.patches.slice(index + 1).filter((later) => !build.upstreamHas.has(later));
@@ -39,7 +33,7 @@ export const healPrompt = (
 
   return `${SYNCING(config.upstream)}
 
-This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}${rebuilt > 0 ? ` This patch has already been rebuilt ${rebuilt} time${rebuilt === 1 ? "" : "s"} this month.` : ""}
+This checkout is upstream at ${build.source}${before.length > 0 ? `, with ${before.join(", ")} already applied` : ""}. ${fresh ? `Patch "${id}" is new and hasn't been built yet.` : broken}
 
 ${steps.map((step, number) => `${number + 1}. ${step}`).join("\n")}
 

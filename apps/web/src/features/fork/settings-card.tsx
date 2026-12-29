@@ -127,45 +127,42 @@ export const SettingsCard = ({
           </div>
         </fieldset>
       )}
-      <div className="limits">
-        <label>
-          <span>Rebuilds a month</span>
-          <input
-            type="number"
-            min={0}
-            step={1}
-            value={shown(draft.limits.rebuilds)}
-            onChange={limit("rebuilds")}
-          />
-        </label>
-        <label>
-          <span>$ a month</span>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={shown(draft.limits.month)}
-            onChange={limit("month")}
-          />
-        </label>
-        <label>
-          <span>$ a rebuild</span>
-          <input
-            type="number"
-            min={0}
-            step="any"
-            value={shown(draft.limits.rebuild)}
-            onChange={limit("rebuild")}
-          />
-        </label>
-      </div>
-      <p className="fine">
-        A rebuild starts only if its whole cap still fits under the month&apos;s, so none is cut off
-        halfway. Costs are at API prices.
-        {fork.agent === "claude"
-          ? " On a Claude plan, runs count the same as using Claude Code yourself."
-          : null}
-      </p>
+      {draft.limitsEditable ? (
+        <>
+          <div className="limits">
+            <label>
+              <span>Agent runs per month</span>
+              <input
+                type="number"
+                min={0}
+                step={1}
+                value={shown(draft.limits.runs)}
+                onChange={limit("runs")}
+              />
+            </label>
+            <label>
+              <span>Minutes per agent run</span>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={shown(draft.limits.minutes)}
+                onChange={limit("minutes")}
+              />
+            </label>
+          </div>
+          <p className="fine">
+            Set runs to zero to pause the agent. Git can still sync clean updates. Failed runs count
+            toward the monthly limit.
+          </p>
+        </>
+      ) : (
+        <p className="fine">
+          This fork uses older or invalid limits. Check its action version before changing{" "}
+          <code>.autofork/config.json</code>. The new limits use runs and minutes. Dollar caps no
+          longer apply after upgrading.
+        </p>
+      )}
       <div className="save">
         <button type="submit" className="btn primary" disabled={busy}>
           {busy ? "Saving…" : "Save"}

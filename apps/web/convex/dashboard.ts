@@ -43,9 +43,6 @@ export const forks = query({
           id: row._id,
           patch: row.patch,
           agent: row.agent,
-          model: row.model,
-          cap: row.cap,
-          cost: row.cost,
           status: row.status,
           startedAt: row._creationTime,
           endedAt: row.endedAt,
@@ -56,7 +53,6 @@ export const forks = query({
           name,
           linked: fork !== null,
           rebuilds,
-          spent: rebuilds.reduce((sum, row) => sum + row.cost, 0),
         };
       }),
     ),

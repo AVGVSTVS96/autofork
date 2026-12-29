@@ -1,4 +1,4 @@
-import { LIMITS } from "@autofork/contract";
+import { LIMITS, validLimit } from "@autofork/contract";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -27,24 +27,11 @@ export const withCron = (workflow: string, cron: string) => {
   return `${workflow.slice(0, line.index)}${head}"${cron}"${tail}${workflow.slice(after)}`;
 };
 
-export const Usd = Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0));
-
-export const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
-
 const JsonObject = Schema.Record(Schema.String, Schema.Unknown);
 
 const decodeConfig = Schema.decodeUnknownOption(Schema.fromJsonString(JsonObject));
 const asObject = Schema.decodeUnknownOption(JsonObject);
 const asText = Schema.decodeUnknownOption(Schema.String);
-const asUsd = Schema.decodeUnknownOption(Usd);
-const asCount = Schema.decodeUnknownOption(Count);
-
-const ConfigLimits = Schema.Struct({
-  rebuilds: Schema.optionalKey(Count),
-  month: Schema.optionalKey(Usd),
-  rebuild: Schema.optionalKey(Usd),
-});
-
 const NO_FIELDS: typeof JsonObject.Type = {};
 
 const fieldsOf = (config: string | null) =>
@@ -62,25 +49,30 @@ export const upstreamOf = (config: string | null) =>
 
 const ENGINE_DEFAULT_FOLLOW = "";
 
-export const readSettings = (config: string | null, workflow: string | null): Settings => {
-  const { follow, limits } = fieldsOf(config);
-  const set = Option.getOrElse(asObject(limits), () => NO_FIELDS);
-
-  return {
-    cron: cronLine(workflow),
-    follow: Option.getOrElse(asText(follow), () => ENGINE_DEFAULT_FOLLOW),
-    limits: {
-      rebuilds: Option.getOrElse(asCount(set.rebuilds), () => LIMITS.rebuilds),
-      month: Option.getOrElse(asUsd(set.month), () => LIMITS.month),
-      rebuild: Option.getOrElse(asUsd(set.rebuild), () => LIMITS.rebuild),
-    },
-  };
-};
-
 export const readableLimits = (config: string | null) => {
   const { limits } = fieldsOf(config);
 
-  return limits === undefined || Schema.is(ConfigLimits)(limits);
+  return (
+    limits === undefined ||
+    (Schema.is(JsonObject)(limits) &&
+      Object.entries(limits).every(([key, value]) => validLimit(key, value)))
+  );
+};
+
+export const readSettings = (config: string | null, workflow: string | null): Settings => {
+  const { follow, limits } = fieldsOf(config);
+  const set = Option.getOrElse(asObject(limits), () => NO_FIELDS);
+  const runs = set.runs ?? set.rebuilds;
+
+  return {
+    cron: cronLine(workflow),
+    limitsEditable: readableLimits(config),
+    follow: Option.getOrElse(asText(follow), () => ENGINE_DEFAULT_FOLLOW),
+    limits: {
+      runs: validLimit("runs", runs) ? runs : LIMITS.runs,
+      minutes: validLimit("minutes", set.minutes) ? set.minutes : LIMITS.minutes,
+    },
+  };
 };
 
 export const readableFollow = (config: string | null) => {
@@ -92,9 +84,5 @@ export const readableFollow = (config: string | null) => {
 export const withSettings = (config: string | null, follow: string, limits?: Limits) => {
   const { follow: _, limits: before, ...rest } = fieldsOf(config);
 
-  const merged = limits
-    ? { ...Option.getOrElse(asObject(before), () => NO_FIELDS), ...limits }
-    : before;
-
-  return `${JSON.stringify({ ...rest, follow: follow.trim() || undefined, limits: merged }, null, 2)}\n`;
+  return `${JSON.stringify({ ...rest, follow: follow.trim() || undefined, limits: limits ?? before }, null, 2)}\n`;
 };
